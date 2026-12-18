@@ -1,0 +1,13 @@
+
+:root {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-background: #171C18;
+  --color-surface: #222922;
+  --color-text: #F5F7F2;
+  --color-text-muted: #A1AA9D;
+}
