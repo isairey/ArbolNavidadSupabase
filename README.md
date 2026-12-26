@@ -338,7 +338,7 @@ El proyecto se encuentra en desarrollo, con funcionalidades orientadas a la crea
 Desarrollado por:
 
 - **Isaí Reyes Peña** — [@isairey](https://github.com/isairey)
-- **Irving** — [@irvzr16](https://github.com/irvzr16)
+
 
 ---
 
