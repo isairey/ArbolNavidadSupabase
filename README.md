@@ -271,13 +271,13 @@ Se contemplan las siguientes medidas:
 ### 1. Clonar el repositorio
 
 ```bash
-git clone URL_DEL_REPOSITORIO
+git clone https://github.com/isairey/ArbolNavidadSupabase.git
 ```
 
 ### 2. Acceder al proyecto
 
 ```bash
-cd NOMBRE_DEL_PROYECTO
+cd ArbolNavidadSupabase
 ```
 
 ### 3. Instalar dependencias
