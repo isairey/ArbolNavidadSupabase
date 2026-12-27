@@ -1,15 +1,20 @@
 
-import { Outlet } from "react-router-dom";
+import type { ReactNode } from "react";
+
 import Header from "../components/shared/Header";
 import Footer from "../components/shared/Footer";
 
-function MainLayout() {
+interface MainLayoutProps {
+  children: ReactNode;
+}
+
+function MainLayout({ children }: MainLayoutProps) {
   return (
     <div className="main-layout">
       <Header />
 
       <main className="main-layout__content">
-        <Outlet />
+        {children}
       </main>
 
       <Footer />

@@ -1,13 +1,111 @@
 
-:root {
+/* =====================================================
+   MI ÁRBOL DE NAVIDAD
+   Sistema de temas: claro y oscuro
+   ===================================================== */
+
+/* Tema claro */
+:root,
+:root[data-theme="light"] {
   color-scheme: light;
+
+  --color-primary: #24543A;
+  --color-primary-dark: #193F2B;
+  --color-primary-light: #356B4C;
+  --color-primary-soft: #E8EFE8;
+
+  --color-accent: #C6A45B;
+  --color-accent-light: #E0C47F;
+  --color-accent-dark: #A18445;
+
+  --color-background: #F8F6EF;
+  --color-surface: #FFFFFF;
+  --color-surface-secondary: #F1EFE6;
+  --color-surface-tertiary: #EEECE3;
+
+  --color-text: #25352B;
+  --color-text-secondary: #747B70;
+  --color-text-muted: #92968A;
+  --color-text-inverse: #FFFFFF;
+
+  --color-success: #397A50;
+  --color-success-soft: #E8F2E9;
+  --color-warning: #A18445;
+  --color-warning-soft: #F8F3E7;
+  --color-danger: #B94C4C;
+  --color-danger-soft: #F9EAEA;
+  --color-info: #527B91;
+  --color-info-soft: #EAF1F5;
+
+  --color-border: #E7E4D9;
+  --color-border-strong: #D8D6C9;
+
+  --shadow-xs: 0 2px 6px rgba(36, 84, 58, 0.04);
+  --shadow-sm: 0 5px 15px rgba(36, 84, 58, 0.06);
+  --shadow-md: 0 12px 30px rgba(36, 84, 58, 0.09);
+  --shadow-lg: 0 20px 55px rgba(36, 84, 58, 0.13);
 }
 
-[data-theme="dark"] {
+/* Tema oscuro */
+:root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-background: #171C18;
-  --color-surface: #222922;
-  --color-text: #F5F7F2;
-  --color-text-muted: #A1AA9D;
+  --color-primary: #A8C9A8;
+  --color-primary-dark: #C1DCC1;
+  --color-primary-light: #83AD8B;
+  --color-primary-soft: #304536;
+
+  --color-accent: #D6B875;
+  --color-accent-light: #E5CD96;
+  --color-accent-dark: #B99A57;
+
+  --color-background: #17231B;
+  --color-surface: #202D24;
+  --color-surface-secondary: #29382D;
+  --color-surface-tertiary: #344438;
+
+  --color-text: #F3F1E8;
+  --color-text-secondary: #B0B9AE;
+  --color-text-muted: #89958A;
+  --color-text-inverse: #17231B;
+
+  --color-success: #83B98E;
+  --color-success-soft: #293F30;
+  --color-warning: #D6B875;
+  --color-warning-soft: #403923;
+  --color-danger: #E58A8A;
+  --color-danger-soft: #442D2D;
+  --color-info: #91B8CE;
+  --color-info-soft: #293B46;
+
+  --color-border: #39483D;
+  --color-border-strong: #4B5C4E;
+
+  --shadow-xs: 0 2px 6px rgba(0, 0, 0, 0.12);
+  --shadow-sm: 0 5px 15px rgba(0, 0, 0, 0.16);
+  --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.20);
+  --shadow-lg: 0 20px 55px rgba(0, 0, 0, 0.28);
+}
+
+/* Transiciones generales del tema */
+html {
+  background-color: var(--color-background);
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-text);
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }
