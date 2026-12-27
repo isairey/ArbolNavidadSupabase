@@ -1,9 +1,8 @@
 
 import {
   Gift,
-  Heart,
+  Wallet,
   Users,
-  Coins,
   TrendingUp,
 } from "lucide-react";
 
@@ -16,15 +15,74 @@ interface TreeStatisticsProps {
   className?: string;
 }
 
-interface StatisticCard {
+interface StatisticCardProps {
+  icon: typeof Gift;
   label: string;
   value: number;
-  icon: typeof Gift;
   description: string;
-  className: string;
 }
 
-function TreeStatistics({
+function StatisticCard({
+  icon: Icon,
+  label,
+  value,
+  description,
+}: StatisticCardProps) {
+  return (
+    <article className="tree-statistics__card">
+      <div className="tree-statistics__card-header">
+        <span className="tree-statistics__icon">
+          <Icon size={21} />
+        </span>
+
+        <TrendingUp
+          size={17}
+          className="tree-statistics__trend"
+          aria-hidden="true"
+        />
+      </div>
+
+      <div className="tree-statistics__content">
+        <p className="tree-statistics__label">{label}</p>
+
+        <strong className="tree-statistics__value">
+          {value.toLocaleString("es-MX")}
+        </strong>
+
+        <span className="tree-statistics__description">
+          {description}
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function StatisticsSkeleton() {
+  return (
+    <div
+      className="tree-statistics__grid"
+      aria-label="Cargando estadísticas"
+      aria-busy="true"
+    >
+      {Array.from({ length: 4 }).map((_, index) => (
+        <div
+          key={index}
+          className="tree-statistics__card tree-statistics__card--loading"
+        >
+          <div className="tree-statistics__skeleton-icon" />
+
+          <div className="tree-statistics__skeleton-label" />
+
+          <div className="tree-statistics__skeleton-value" />
+
+          <div className="tree-statistics__skeleton-description" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function TreeStatistics({
   totalGifts,
   virtualGifts,
   moneyGifts,
@@ -32,55 +90,42 @@ function TreeStatistics({
   loading = false,
   className = "",
 }: TreeStatisticsProps) {
-  const safeTotal = Math.max(0, totalGifts);
-  const safeVirtual = Math.max(0, virtualGifts);
-  const safeMoney = Math.max(0, moneyGifts);
-  const safeVisitors = Math.max(0, totalVisitors);
-
-  const statistics: StatisticCard[] = [
-    {
-      label: "Regalos recibidos",
-      value: safeTotal,
-      icon: Gift,
-      description: "Total de regalos",
-      className: "tree-statistics__card--gifts",
-    },
-    {
-      label: "Regalos virtuales",
-      value: safeVirtual,
-      icon: Heart,
-      description: "Regalos gratuitos",
-      className: "tree-statistics__card--virtual",
-    },
-    {
-      label: "Regalos económicos",
-      value: safeMoney,
-      icon: Coins,
-      description: "Aportaciones registradas",
-      className: "tree-statistics__card--money",
-    },
-    {
-      label: "Participantes",
-      value: safeVisitors,
-      icon: Users,
-      description: "Personas que han participado",
-      className: "tree-statistics__card--visitors",
-    },
-  ];
-
   if (loading) {
     return (
       <section
         className={`tree-statistics ${className}`.trim()}
-        aria-label="Estadísticas del árbol"
       >
-        <div className="tree-statistics__loading">
-          <span className="tree-statistics__spinner" />
-          <p>Cargando estadísticas...</p>
-        </div>
+        <StatisticsSkeleton />
       </section>
     );
   }
+
+  const statistics: StatisticCardProps[] = [
+    {
+      icon: Gift,
+      label: "Regalos recibidos",
+      value: totalGifts,
+      description: "Total de regalos en tu árbol",
+    },
+    {
+      icon: Gift,
+      label: "Regalos virtuales",
+      value: virtualGifts,
+      description: "Regalos digitales gratuitos",
+    },
+    {
+      icon: Wallet,
+      label: "Regalos económicos",
+      value: moneyGifts,
+      description: "Aportaciones registradas",
+    },
+    {
+      icon: Users,
+      label: "Visitantes",
+      value: totalVisitors,
+      description: "Personas que han visitado tu árbol",
+    },
+  ];
 
   return (
     <section
@@ -93,58 +138,20 @@ function TreeStatistics({
           </h3>
 
           <p className="tree-statistics__subtitle">
-            Conoce cómo está creciendo la participación.
+            Consulta la actividad y los regalos que has recibido.
           </p>
         </div>
-
-        <span className="tree-statistics__header-icon">
-          <TrendingUp size={22} />
-        </span>
       </div>
 
       <div className="tree-statistics__grid">
-        {statistics.map((statistic) => {
-          const Icon = statistic.icon;
-
-          return (
-            <article
-              key={statistic.label}
-              className={`tree-statistics__card ${statistic.className}`}
-            >
-              <div className="tree-statistics__card-top">
-                <span className="tree-statistics__icon">
-                  <Icon size={22} />
-                </span>
-
-                <span className="tree-statistics__label">
-                  {statistic.label}
-                </span>
-              </div>
-
-              <strong className="tree-statistics__value">
-                {statistic.value.toLocaleString("es-MX")}
-              </strong>
-
-              <span className="tree-statistics__description">
-                {statistic.description}
-              </span>
-            </article>
-          );
-        })}
+        {statistics.map((statistic) => (
+          <StatisticCard
+            key={statistic.label}
+            {...statistic}
+          />
+        ))}
       </div>
-
-      {safeTotal === 0 && (
-        <div className="tree-statistics__empty">
-          <Heart size={17} />
-
-          <p>
-            Todavía no hay regalos registrados. Comparte tu árbol
-            para comenzar a recibirlos.
-          </p>
-        </div>
-      )}
     </section>
   );
 }
 
-export default TreeStatistics;

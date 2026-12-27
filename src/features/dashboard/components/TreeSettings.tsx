@@ -43,7 +43,14 @@ function TreeSettings({
 
   useEffect(() => {
     setSettings(initialSettings);
+    setShowPreview(false);
   }, [initialSettings]);
+
+  const hasChanges = Object.keys(settings).some((key) => {
+    const settingKey = key as keyof SettingsState;
+
+    return settings[settingKey] !== initialSettings[settingKey];
+  });
 
   const updateSetting = (
     key: keyof SettingsState,
@@ -56,14 +63,10 @@ function TreeSettings({
   };
 
   const handleSave = async () => {
+    if (!hasChanges || saving) return;
+
     await onSave(settings);
   };
-
-  const hasChanges = Object.keys(settings).some((key) => {
-    const settingKey = key as keyof SettingsState;
-
-    return settings[settingKey] !== initialSettings[settingKey];
-  });
 
   const options = [
     {
@@ -101,9 +104,7 @@ function TreeSettings({
   ];
 
   return (
-    <section
-      className={`tree-settings ${className}`.trim()}
-    >
+    <section className={`tree-settings ${className}`.trim()}>
       <div className="tree-settings__header">
         <div>
           <h3 className="tree-settings__title">
@@ -119,6 +120,7 @@ function TreeSettings({
           type="button"
           className="tree-settings__preview-toggle"
           onClick={() => setShowPreview((current) => !current)}
+          aria-expanded={showPreview}
         >
           {showPreview ? (
             <>
@@ -201,9 +203,7 @@ function TreeSettings({
                 : "Deshabilitados"}
             </li>
 
-            <li>
-              Regalos económicos: En desarrollo
-            </li>
+            <li>Regalos económicos: En desarrollo</li>
 
             <li>
               Regalos anónimos:{" "}

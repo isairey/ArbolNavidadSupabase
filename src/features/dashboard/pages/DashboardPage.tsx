@@ -1,48 +1,51 @@
 
-import { useEffect, useMemo } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Gift,
-  Settings,
+  Link,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import {
   ExternalLink,
-  Share2,
   LogOut,
-  TreePine,
   RefreshCw,
+  Share2,
+  TreePine,
 } from "lucide-react";
 
 import { useAuth } from "../../auth/hooks/useAuth";
 import { useDashboard } from "../hooks/useDashboard";
+import { useTree } from "../../trees/hooks/useTree";
 
-import GiftsReceived from "../components/GiftsReceived";
 import GiftList from "../components/GiftList";
 import TreeSettings from "../components/TreeSettings";
 import TreeStatistics from "../components/TreeStatistics";
-
-import { useTree } from "../../trees/hooks/useTree";
-import { getOwnerToken } from "../../../utils/security.utils";
 
 export default function DashboardPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
 
   const { logout } = useAuth();
+
   const {
     tree,
     loading: treeLoading,
     error: treeError,
     fetchTree,
+    clearTree,
   } = useTree();
 
   const {
     gifts,
     statistics,
-    isLoading,
-    error,
+    isLoading: giftsLoading,
+    error: dashboardError,
     refresh,
     clearDashboard,
     setError,
   } = useDashboard();
+
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!slug) {
@@ -55,246 +58,261 @@ export default function DashboardPage() {
 
   const publicTreeUrl = useMemo(() => {
     if (!slug) return "";
+
     return `${window.location.origin}/arbol/${slug}`;
   }, [slug]);
 
-  const handleLogout = () => {
-    clearDashboard();
-    logout();
-    navigate("/", { replace: true });
-  };
-
-  const handleRefresh = async () => {
-    await refresh();
-  };
-
-  const handleSaveSettings = async () => {
-    setError(
-      "La actualización de configuraciones estará disponible cuando se conecte el servicio seguro del propietario."
-    );
-  };
-
-  const handleSelectGift = () => {
-    setError(
-      "La administración individual de regalos estará disponible próximamente."
-    );
-  };
-
-  const handleShare = async () => {
+  const handleCopyLink = async () => {
     if (!publicTreeUrl) return;
 
     try {
       await navigator.clipboard.writeText(publicTreeUrl);
-      window.alert("Enlace del árbol copiado correctamente.");
+      setCopied(true);
+
+      window.setTimeout(() => {
+        setCopied(false);
+      }, 2500);
     } catch {
-      window.prompt("Copia el enlace de tu árbol:", publicTreeUrl);
+      setError(
+        "No fue posible copiar el enlace. Inténtalo nuevamente."
+      );
     }
   };
 
-  if (!slug) {
-    return null;
-  }
+  const handleRefresh = async () => {
+    if (!slug) return;
 
-  if (treeLoading) {
+    await fetchTree(slug);
+    await refresh();
+  };
+
+  const handleLogout = () => {
+    clearDashboard();
+    clearTree();
+    logout();
+
+    navigate("/", { replace: true });
+  };
+
+  const handleSaveSettings = async (_settings: {
+    allow_anonymous: boolean;
+    allow_named_gifts: boolean;
+    allow_virtual_gifts: boolean;
+    allow_money_gifts: boolean;
+  }) => {
+    setError(
+      "La configuración todavía no está conectada al servicio de guardado."
+    );
+  };
+
+  const errorMessage = dashboardError || treeError;
+
+  if (treeLoading && !tree) {
     return (
       <main className="dashboard-page">
-        <div className="dashboard-loading">
-          <span className="dashboard-loading__spinner" />
-          <p>Cargando tu árbol...</p>
+        <div className="dashboard-page__container">
+          <div className="dashboard-page__loading">
+            <RefreshCw size={28} className="dashboard-page__spinner" />
+
+            <p>Cargando tu árbol de Navidad...</p>
+          </div>
         </div>
       </main>
     );
   }
 
-  if (treeError || !tree) {
+  if (!tree) {
     return (
       <main className="dashboard-page">
-        <section className="dashboard-error">
-          <TreePine size={36} />
+        <div className="dashboard-page__container">
+          <div className="dashboard-page__error">
+            <TreePine size={36} />
 
-          <h1>No encontramos tu árbol</h1>
+            <h1>No se pudo cargar tu árbol</h1>
 
-          <p>
-            Comprueba el enlace o intenta acceder nuevamente.
-          </p>
+            <p>
+              {treeError ||
+                "No encontramos el árbol solicitado."}
+            </p>
 
-          <Link to="/" className="ui-button ui-button--primary">
-            Volver al inicio
-          </Link>
-        </section>
+            <Link to="/" className="dashboard-page__button">
+              Volver al inicio
+            </Link>
+          </div>
+        </div>
       </main>
     );
   }
 
   return (
     <main className="dashboard-page">
-      <div className="dashboard-container">
-        <header className="dashboard-header">
-          <div className="dashboard-header__brand">
-            <span className="dashboard-header__icon">
+      <div className="dashboard-page__container">
+        <header className="dashboard-page__header">
+          <div className="dashboard-page__brand">
+            <span className="dashboard-page__brand-icon">
               <TreePine size={25} />
             </span>
 
             <div>
-              <span className="dashboard-header__eyebrow">
+              <span className="dashboard-page__eyebrow">
                 MI ÁRBOL DE NAVIDAD
               </span>
 
-              <h1>Panel de administración</h1>
+              <h1 className="dashboard-page__heading">
+                Panel de administración
+              </h1>
             </div>
           </div>
 
-          <div className="dashboard-header__actions">
+          <div className="dashboard-page__header-actions">
             <button
               type="button"
-              className="dashboard-action"
-              onClick={handleShare}
+              className="dashboard-page__icon-button"
+              onClick={handleRefresh}
+              disabled={treeLoading || giftsLoading}
+              aria-label="Actualizar panel"
+              title="Actualizar panel"
             >
-              <Share2 size={17} />
-              Compartir
+              <RefreshCw
+                size={18}
+                className={
+                  treeLoading || giftsLoading
+                    ? "dashboard-page__spinner"
+                    : ""
+                }
+              />
             </button>
 
-            <Link
-              to={`/arbol/${slug}`}
-              target="_blank"
-              className="dashboard-action"
-            >
-              <ExternalLink size={17} />
-              Ver árbol
-            </Link>
-
             <button
               type="button"
-              className="dashboard-action dashboard-action--logout"
+              className="dashboard-page__logout"
               onClick={handleLogout}
             >
               <LogOut size={17} />
-              Salir
+              Cerrar sesión
             </button>
           </div>
         </header>
 
-        <section className="dashboard-welcome">
-          <div>
-            <span className="dashboard-welcome__eyebrow">
+        <section className="dashboard-page__welcome">
+          <div className="dashboard-page__welcome-content">
+            <span className="dashboard-page__eyebrow">
               TU ESPACIO NAVIDEÑO
             </span>
 
-            <h2>{tree.tree.name}</h2>
+            <h2>
+              ¡Hola! Este es tu árbol,
+              <br />
+              <span>{tree.tree.name}</span>
+            </h2>
 
             <p>
-              Administra tu árbol y consulta los regalos que
-              recibas.
+              Administra tus regalos y comparte la alegría de la Navidad
+              con las personas que más quieres.
             </p>
-          </div>
 
-          <button
-            type="button"
-            className="dashboard-refresh"
-            onClick={handleRefresh}
-            disabled={isLoading}
-          >
-            <RefreshCw
-              size={17}
-              className={isLoading ? "is-spinning" : ""}
-            />
-            Actualizar
-          </button>
+            <div className="dashboard-page__welcome-actions">
+              <a
+                href={publicTreeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="dashboard-page__button"
+              >
+                <ExternalLink size={17} />
+                Ver árbol público
+              </a>
+
+              <button
+                type="button"
+                className="dashboard-page__button dashboard-page__button--secondary"
+                onClick={handleCopyLink}
+              >
+                <Share2 size={17} />
+                {copied ? "Enlace copiado" : "Compartir árbol"}
+              </button>
+            </div>
+          </div>
         </section>
 
-        {(error || treeError) && (
-          <div className="dashboard-alert" role="alert">
-            {error || treeError}
+        {errorMessage && (
+          <div
+            className="dashboard-page__alert"
+            role="alert"
+          >
+            <p>{errorMessage}</p>
+
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Cerrar mensaje"
+            >
+              ×
+            </button>
           </div>
         )}
 
-        <section className="dashboard-section">
-          <div className="dashboard-section__heading">
+        <section className="dashboard-page__section">
+          <div className="dashboard-page__section-header">
             <div>
-              <h2>Resumen</h2>
-              <p>Actividad registrada en tu árbol.</p>
+              <h2>Resumen de actividad</h2>
+
+              <p>
+                Consulta los regalos registrados en tu árbol.
+              </p>
             </div>
           </div>
-
-          <GiftsReceived
-            total={statistics.totalGifts}
-            virtualGifts={statistics.virtualGifts}
-            moneyGifts={statistics.moneyGifts}
-            unreadMessages={0}
-            loading={isLoading}
-          />
 
           <TreeStatistics
             totalGifts={statistics.totalGifts}
             virtualGifts={statistics.virtualGifts}
             moneyGifts={statistics.moneyGifts}
             totalVisitors={statistics.totalVisitors}
-            loading={isLoading}
+            loading={giftsLoading}
           />
         </section>
 
-        <section className="dashboard-section">
-          <div className="dashboard-section__heading">
+        <section className="dashboard-page__section">
+          <div className="dashboard-page__section-header">
             <div>
               <h2>Regalos recibidos</h2>
-              <p>Consulta los mensajes de tus visitantes.</p>
-            </div>
 
-            <span className="dashboard-section__count">
-              {statistics.totalGifts}
-            </span>
+              <p>
+                Aquí podrás consultar los regalos y mensajes que te envíen.
+              </p>
+            </div>
           </div>
 
           <GiftList
             gifts={gifts}
-            loading={isLoading}
-            onSelect={handleSelectGift}
+            loading={giftsLoading}
           />
         </section>
 
-        <section className="dashboard-section">
-          <div className="dashboard-section__heading">
-            <div>
-              <h2>Configuración del árbol</h2>
-              <p>
-                Controla qué tipos de regalos pueden enviarte.
-              </p>
-            </div>
-
-            <Settings size={21} />
-          </div>
-
+        <section className="dashboard-page__section">
           <TreeSettings
             initialSettings={{
-              allow_anonymous: tree.settings.allow_anonymous,
-              allow_named_gifts: tree.settings.allow_named_gifts,
-              allow_virtual_gifts: tree.settings.allow_virtual_gifts,
-              allow_money_gifts: tree.settings.allow_money_gifts,
+              allow_anonymous:
+                tree.settings.allow_anonymous,
+              allow_named_gifts:
+                tree.settings.allow_named_gifts,
+              allow_virtual_gifts:
+                tree.settings.allow_virtual_gifts,
+              allow_money_gifts:
+                tree.settings.allow_money_gifts,
             }}
             onSave={handleSaveSettings}
           />
         </section>
 
-        <section className="dashboard-payment-notice">
-          <div className="dashboard-payment-notice__icon">
-            <Gift size={22} />
-          </div>
+        <footer className="dashboard-page__footer">
+          <p>
+            Mi Árbol de Navidad · Un espacio para compartir momentos
+            especiales.
+          </p>
 
-          <div>
-            <h3>Regalos económicos</h3>
-
-            <p>
-              La integración de pagos se encuentra en desarrollo.
-              No se aceptan ni procesan pagos por el momento.
-            </p>
-
-            <span>En desarrollo</span>
-          </div>
-        </section>
-
-        <footer className="dashboard-footer">
-          <span>Mi Árbol de Navidad</span>
-          <span>Un espacio para compartir la magia navideña.</span>
+          <Link to="/">
+            Volver al inicio
+          </Link>
         </footer>
       </div>
     </main>

@@ -25,7 +25,7 @@ interface AuthProviderProps {
 
 const STORAGE_KEY = "mi-arbol-owner-session";
 
-const AuthContext = createContext<AuthContextValue | undefined>(
+export const AuthContext = createContext<AuthContextValue | undefined>(
   undefined
 );
 

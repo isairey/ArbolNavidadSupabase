@@ -1,6 +1,5 @@
 
 import { useCallback, useMemo, useState } from "react";
-
 import type { Gift } from "../../../types/gift.types";
 
 export interface DashboardStatistics {
@@ -63,8 +62,8 @@ export function useDashboard(): UseDashboardReturn {
         (gift) => !gift.is_anonymous
       ).length,
 
-      // No se inventan visitas: todavía no existe
-      // una fuente de datos para medirlas.
+      // Se actualizará cuando exista un servicio real
+      // de analítica de visitas.
       totalVisitors: 0,
     };
   }, [gifts]);
@@ -75,15 +74,16 @@ export function useDashboard(): UseDashboardReturn {
   }, []);
 
   const refresh = useCallback(async () => {
-    // La carga real se conectará cuando exista
-    // el servicio autorizado del panel.
     setIsLoading(false);
+    setError(
+      "La consulta de regalos del propietario todavía no está disponible."
+    );
   }, []);
 
   const clearDashboard = useCallback(() => {
     setGiftsState([]);
-    setError(null);
     setIsLoading(false);
+    setError(null);
   }, []);
 
   return {
