@@ -3,26 +3,53 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Content-Type": "application/json",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-signature, x-request-id",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-function jsonResponse(
-  data: unknown,
-  status = 200,
-): Response {
-  return new Response(JSON.stringify(data), {
+const jsonResponse = (data: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(data), {
     status,
-    headers: corsHeaders,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+    },
   });
-}
+
+type MercadoPagoPayment = {
+  id: number | string;
+  status: string;
+  external_reference: string | null;
+  transaction_amount: number;
+  currency_id: string;
+  collector_id: number | string;
+  live_mode: boolean;
+};
+
+type InternalPayment = {
+  id: string;
+  tree_id: string;
+  gift_id: string;
+  payment_method: string;
+  amount: number;
+  currency: string;
+  status: string;
+  provider_payment_id: string | null;
+};
 
 function safeCompare(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(a);
+  const bBytes = encoder.encode(b);
+
+  if (aBytes.length !== bBytes.length) {
+    return false;
+  }
 
   let result = 0;
 
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < aBytes.length; i++) {
+    result |= aBytes[i] ^ bBytes[i];
   }
 
   return result === 0;
@@ -34,29 +61,41 @@ async function verifySignature(
   dataId: string,
   secret: string,
 ): Promise<boolean> {
-  if (!signatureHeader || !requestId || !dataId) {
+  if (!signatureHeader || !requestId || !dataId || !secret) {
     return false;
   }
 
-  const parts: Record<string, string> = {};
+  const parts = signatureHeader.split(",");
 
-  for (const part of signatureHeader.split(",")) {
-    const [key, ...values] = part.trim().split("=");
+  let timestamp = "";
+  let receivedHash = "";
 
-    if (key && values.length) {
-      parts[key] = values.join("=");
+  for (const part of parts) {
+    const [key, ...valueParts] = part.trim().split("=");
+
+    if (!key || valueParts.length === 0) {
+      continue;
+    }
+
+    const value = valueParts.join("=");
+
+    if (key === "ts") {
+      timestamp = value;
+    }
+
+    if (key === "v1") {
+      receivedHash = value;
     }
   }
-
-  const timestamp = parts.ts;
-  const receivedHash = parts.v1;
 
   if (!timestamp || !receivedHash) {
     return false;
   }
 
   const manifest =
-    `id:${dataId};request-id:${requestId};ts:${timestamp};`;
+    `id:${dataId.toLowerCase()};` +
+    `request-id:${requestId};` +
+    `ts:${timestamp};`;
 
   const encoder = new TextEncoder();
 
@@ -77,113 +116,63 @@ async function verifySignature(
     encoder.encode(manifest),
   );
 
-  const calculatedHash = Array.from(
-    new Uint8Array(signature),
-  )
+  const expectedHash = Array.from(new Uint8Array(signature))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 
-  return safeCompare(
-    calculatedHash.toLowerCase(),
-    receivedHash.toLowerCase(),
-  );
+  return safeCompare(expectedHash, receivedHash.toLowerCase());
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", {
+      headers: corsHeaders,
+    });
+  }
+
   if (req.method !== "POST") {
-    return jsonResponse({
-      error: "Método no permitido.",
-    }, 405);
+    return jsonResponse(
+      { error: "Método no permitido." },
+      405,
+    );
   }
 
   try {
+    // =====================================================
+    // 1. CONFIGURACIÓN
+    // =====================================================
+
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceRoleKey = Deno.env.get(
-      "SUPABASE_SERVICE_ROLE_KEY",
-    );
-    const mercadoPagoToken = Deno.env.get("MP_ACCESS_TOKEN");
-    const webhookSecret = Deno.env.get("MP_WEBHOOK_SECRET");
+    const serviceRoleKey = Deno.env.get("SERVICE_ROLE_KEY");
+    const mpAccessToken = Deno.env.get("MP_ACCESS_TOKEN");
+    const mpWebhookSecret = Deno.env.get("MP_WEBHOOK_SECRET");
+    const mpUserId = Deno.env.get("MP_USER_ID");
+    const expectedLiveMode = Deno.env.get("MP_EXPECT_LIVE_MODE");
 
     if (
       !supabaseUrl ||
       !serviceRoleKey ||
-      !mercadoPagoToken ||
-      !webhookSecret
+      !mpAccessToken ||
+      !mpWebhookSecret ||
+      !mpUserId ||
+      !expectedLiveMode
     ) {
-      console.error("Falta configuración del webhook.");
+      console.error("Faltan variables de entorno obligatorias.");
 
-      return jsonResponse({
-        error: "Configuración incompleta.",
-      }, 500);
-    }
-
-    // 1. Leer notificación.
-    const body = await req.json();
-
-    const url = new URL(req.url);
-
-    const dataId =
-      url.searchParams.get("data.id") ||
-      body?.data?.id?.toString();
-
-    const eventType =
-      url.searchParams.get("type") ||
-      body?.type;
-
-    if (!dataId || eventType !== "payment") {
-      return jsonResponse({
-        received: true,
-        ignored: true,
-      });
-    }
-
-    // 2. Verificar firma de Mercado Pago.
-    const signatureValid = await verifySignature(
-      req.headers.get("x-signature"),
-      req.headers.get("x-request-id"),
-      dataId,
-      webhookSecret,
-    );
-
-    if (!signatureValid) {
-      console.warn("Firma de webhook inválida.");
-
-      return jsonResponse({
-        error: "Firma no válida.",
-      }, 401);
-    }
-
-    // 3. Consultar el pago directamente con Mercado Pago.
-    const mercadoPagoResponse = await fetch(
-      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`,
-      {
-        method: "GET",
-        headers: {
-          "Authorization": `Bearer ${mercadoPagoToken}`,
-        },
-      },
-    );
-
-    if (!mercadoPagoResponse.ok) {
-      console.error(
-        "No se pudo consultar el pago:",
-        mercadoPagoResponse.status,
+      return jsonResponse(
+        { error: "Configuración incompleta del servidor." },
+        500,
       );
-
-      return jsonResponse({
-        error: "No fue posible verificar el pago.",
-      }, 502);
     }
 
-    const verifiedPayment = await mercadoPagoResponse.json();
-
-    // 4. Buscar registro interno usando external_reference.
-    const paymentId = verifiedPayment.external_reference;
-
-    if (!paymentId) {
-      return jsonResponse({
-        error: "El pago no tiene referencia interna.",
-      }, 400);
+    if (
+      expectedLiveMode !== "true" &&
+      expectedLiveMode !== "false"
+    ) {
+      return jsonResponse(
+        { error: "MP_EXPECT_LIVE_MODE debe ser true o false." },
+        500,
+      );
     }
 
     const supabase = createClient(
@@ -191,149 +180,400 @@ Deno.serve(async (req: Request) => {
       serviceRoleKey,
       {
         auth: {
-          persistSession: false,
           autoRefreshToken: false,
+          persistSession: false,
         },
       },
     );
 
-    const { data: payment, error: paymentError } =
-      await supabase
-        .from("payments")
-        .select(
-          "id, gift_id, tree_id, amount, status, payment_method, provider_payment_id",
-        )
-        .eq("id", paymentId)
-        .maybeSingle();
+    // =====================================================
+    // 2. LEER NOTIFICACIÓN
+    // =====================================================
 
-    if (paymentError) throw paymentError;
+    const url = new URL(req.url);
 
-    if (!payment) {
-      return jsonResponse({
-        error: "No existe el registro del pago.",
-      }, 404);
-    }
+    const dataId = url.searchParams.get("data.id");
+    const eventType =
+      url.searchParams.get("type") ??
+      url.searchParams.get("topic");
 
-    // 5. Comprobar que corresponde a Mercado Pago.
-    if (payment.payment_method !== "mercado_pago") {
-      return jsonResponse({
-        error: "Método de pago incorrecto.",
-      }, 400);
-    }
-
-    // 6. Verificar importe, moneda y referencia.
-    const paidAmountCents = Math.round(
-      Number(verifiedPayment.transaction_amount) * 100,
-    );
-
-    if (
-      verifiedPayment.external_reference !== payment.id ||
-      paidAmountCents !== payment.amount ||
-      verifiedPayment.currency_id !== "MXN"
-    ) {
-      console.error("Los datos del pago no coinciden.");
-
-      return jsonResponse({
-        error: "Los datos del pago no coinciden.",
-      }, 400);
-    }
-
-    // No acreditar pagos pendientes, rechazados o cancelados.
-    if (verifiedPayment.status !== "approved") {
+    // Mercado Pago puede enviar notificaciones de otros eventos.
+    if (eventType && eventType !== "payment") {
       return jsonResponse({
         received: true,
-        processed: false,
-        paymentStatus: verifiedPayment.status,
+        ignored: true,
+        reason: "Evento no relacionado con pagos.",
       });
     }
 
-    const providerPaymentId = String(verifiedPayment.id);
-
-    // 7. Protección básica contra notificaciones repetidas.
-    if (payment.status === "paid") {
-      if (payment.provider_payment_id !== providerPaymentId) {
-        return jsonResponse({
-          error: "El pago ya fue asociado a otra transacción.",
-        }, 409);
-      }
-    } else {
-      if (payment.status !== "pending") {
-        return jsonResponse({
-          error: "El registro del pago no está pendiente.",
-        }, 409);
-      }
-
-      // 8. Marcar pago como acreditado.
-      const { data: updatedPayment, error: updateError } =
-        await supabase
-          .from("payments")
-          .update({
-            status: "paid",
-            provider_payment_id: providerPaymentId,
-            verified_at: new Date().toISOString(),
-          })
-          .eq("id", payment.id)
-          .eq("status", "pending")
-          .is("provider_payment_id", null)
-          .select("id")
-          .maybeSingle();
-
-      if (updateError) throw updateError;
-
-      if (!updatedPayment) {
-        // Otra notificación pudo procesarlo simultáneamente.
-        const { data: currentPayment, error: currentError } =
-          await supabase
-            .from("payments")
-            .select("status, provider_payment_id")
-            .eq("id", payment.id)
-            .maybeSingle();
-
-        if (currentError) throw currentError;
-
-        if (
-          currentPayment?.status !== "paid" ||
-          currentPayment.provider_payment_id !== providerPaymentId
-        ) {
-          return jsonResponse({
-            error: "No fue posible confirmar el registro del pago.",
-          }, 409);
-        }
-      }
+    if (!dataId || !/^\d+$/.test(dataId)) {
+      return jsonResponse(
+        { error: "Identificador de pago inválido." },
+        400,
+      );
     }
 
-    // 9. Liberar el regalo después de acreditar el pago.
-    const { error: giftError } = await supabase
-      .from("gifts")
-      .update({
-        status: "received",
-      })
-      .eq("id", payment.gift_id)
-      .eq("tree_id", payment.tree_id)
-      .eq("gift_type", "money")
-      .eq("status", "pending");
+    // =====================================================
+    // 3. VERIFICAR FIRMA
+    // =====================================================
 
-    if (giftError) {
+    const signatureHeader = req.headers.get("x-signature");
+    const requestId = req.headers.get("x-request-id");
+
+    const validSignature = await verifySignature(
+      signatureHeader,
+      requestId,
+      dataId,
+      mpWebhookSecret,
+    );
+
+    if (!validSignature) {
+      console.error("Firma de Mercado Pago inválida.");
+
+      return jsonResponse(
+        { error: "Firma inválida." },
+        401,
+      );
+    }
+
+    // =====================================================
+    // 4. CONSULTAR PAGO DIRECTAMENTE EN MERCADO PAGO
+    // =====================================================
+
+    const mpResponse = await fetch(
+      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${mpAccessToken}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(15000),
+      },
+    );
+
+    if (!mpResponse.ok) {
       console.error(
-        "El pago fue acreditado, pero no se pudo actualizar el regalo.",
-        giftError,
+        "Error consultando Mercado Pago:",
+        mpResponse.status,
       );
 
-      // Mercado Pago podrá reenviar la notificación.
+      return jsonResponse(
+        { error: "No fue posible verificar el pago." },
+        502,
+      );
+    }
+
+    const mpPayment =
+      (await mpResponse.json()) as MercadoPagoPayment;
+
+    // =====================================================
+    // 5. VALIDAR RESPUESTA DEL PROVEEDOR
+    // =====================================================
+
+    if (String(mpPayment.id) !== dataId) {
+      return jsonResponse(
+        { error: "El identificador del pago no coincide." },
+        400,
+      );
+    }
+
+    if (String(mpPayment.collector_id) !== mpUserId) {
+      console.error("El pago pertenece a otra cuenta de Mercado Pago.");
+
+      return jsonResponse(
+        { error: "La cuenta receptora no coincide." },
+        403,
+      );
+    }
+
+    if (mpPayment.live_mode !== (expectedLiveMode === "true")) {
+      console.error("El entorno del pago no coincide con la configuración.");
+
+      return jsonResponse(
+        { error: "El entorno del pago no coincide." },
+        400,
+      );
+    }
+
+    if (
+      !mpPayment.external_reference ||
+      typeof mpPayment.external_reference !== "string"
+    ) {
+      return jsonResponse(
+        { error: "El pago no contiene una referencia interna válida." },
+        400,
+      );
+    }
+
+    if (
+      typeof mpPayment.transaction_amount !== "number" ||
+      !Number.isFinite(mpPayment.transaction_amount) ||
+      mpPayment.transaction_amount <= 0
+    ) {
+      return jsonResponse(
+        { error: "Importe inválido en Mercado Pago." },
+        400,
+      );
+    }
+
+    if (mpPayment.currency_id !== "MXN") {
+      return jsonResponse(
+        { error: "Moneda de pago no permitida." },
+        400,
+      );
+    }
+
+    // =====================================================
+    // 6. BUSCAR INTENTO INTERNO
+    // =====================================================
+
+    const paymentId = mpPayment.external_reference;
+
+    const { data: internalPayment, error: paymentError } =
+      await supabase
+        .from("payments")
+        .select(`
+          id,
+          tree_id,
+          gift_id,
+          payment_method,
+          amount,
+          currency,
+          status,
+          provider_payment_id
+        `)
+        .eq("id", paymentId)
+        .maybeSingle<InternalPayment>();
+
+    if (paymentError) {
+      console.error(
+        "Error consultando el pago interno:",
+        paymentError.message,
+      );
+
+      return jsonResponse(
+        { error: "No fue posible consultar el pago interno." },
+        500,
+      );
+    }
+
+    if (!internalPayment) {
+      console.error(
+        "Referencia interna no encontrada:",
+        paymentId,
+      );
+
+      // No existe un intento interno que pueda vincularse.
+      // Se responde 200 para evitar reintentos indefinidos.
       return jsonResponse({
-        error: "No se pudo actualizar el regalo.",
-      }, 500);
+        received: true,
+        processed: false,
+        reason: "Referencia interna no encontrada.",
+      });
+    }
+
+    // =====================================================
+    // 7. VALIDAR RELACIÓN E IMPORTE
+    // =====================================================
+
+    if (internalPayment.payment_method !== "mercado_pago") {
+      return jsonResponse(
+        { error: "El método de pago no coincide." },
+        400,
+      );
+    }
+
+    if (
+      internalPayment.currency !== "MXN" ||
+      Math.round(mpPayment.transaction_amount * 100) !==
+        internalPayment.amount
+    ) {
+      console.error("El importe o moneda no coincide.");
+
+      return jsonResponse(
+        { error: "El importe o moneda no coincide." },
+        400,
+      );
+    }
+
+    // =====================================================
+    // 8. IGNORAR PAGOS NO APROBADOS
+    // =====================================================
+
+    if (mpPayment.status !== "approved") {
+      return jsonResponse({
+        received: true,
+        processed: false,
+        paymentStatus: mpPayment.status,
+      });
+    }
+
+    const providerPaymentId = String(mpPayment.id);
+
+    // =====================================================
+    // 9. CONFIRMAR O REGISTRAR CONCILIACIÓN
+    // =====================================================
+
+    if (internalPayment.status === "pending") {
+      const { data, error } = await supabase.rpc(
+        "confirm_mercado_pago_payment",
+        {
+          p_payment_id: internalPayment.id,
+          p_provider_payment_id: providerPaymentId,
+        },
+      );
+
+      if (!error) {
+        return jsonResponse({
+          received: true,
+          processed: true,
+          reconciled: false,
+          paymentId: internalPayment.id,
+          providerPaymentId,
+        });
+      }
+
+      console.error(
+        "No se pudo confirmar el pago:",
+        error.message,
+      );
+
+      // Puede haber ocurrido una transición concurrente.
+      // Se vuelve a consultar el estado antes de decidir.
+      const { data: refreshedPayment, error: refreshError } =
+        await supabase
+          .from("payments")
+          .select(`
+            id,
+            status,
+            provider_payment_id
+          `)
+          .eq("id", internalPayment.id)
+          .maybeSingle();
+
+      if (refreshError || !refreshedPayment) {
+        return jsonResponse(
+          { error: "No fue posible verificar el estado del pago." },
+          500,
+        );
+      }
+
+      if (
+        refreshedPayment.status === "paid" &&
+        refreshedPayment.provider_payment_id === providerPaymentId
+      ) {
+        return jsonResponse({
+          received: true,
+          processed: true,
+          duplicate: true,
+          paymentId: internalPayment.id,
+        });
+      }
+
+      if (
+        !["cancelled", "expired", "rejected", "paid"].includes(
+          refreshedPayment.status,
+        )
+      ) {
+        return jsonResponse(
+          { error: "No se pudo confirmar el pago." },
+          500,
+        );
+      }
+
+      // Si cambió de estado concurrentemente, continúa al proceso
+      // de conciliación sin acreditar nuevamente el regalo.
+    }
+
+    // =====================================================
+    // 10. PAGOS CANCELADOS, VENCIDOS O APROBACIONES DUPLICADAS
+    // =====================================================
+
+    const { data: currentPayment, error: currentPaymentError } =
+      await supabase
+        .from("payments")
+        .select(`
+          id,
+          status,
+          provider_payment_id
+        `)
+        .eq("id", internalPayment.id)
+        .maybeSingle();
+
+    if (currentPaymentError || !currentPayment) {
+      return jsonResponse(
+        { error: "No fue posible verificar el estado actual." },
+        500,
+      );
+    }
+
+    if (
+      currentPayment.status === "paid" &&
+      currentPayment.provider_payment_id === providerPaymentId
+    ) {
+      return jsonResponse({
+        received: true,
+        processed: true,
+        duplicate: true,
+        paymentId: internalPayment.id,
+      });
+    }
+
+    if (
+      !["cancelled", "expired", "rejected", "paid"].includes(
+        currentPayment.status,
+      )
+    ) {
+      return jsonResponse(
+        { error: "El estado del pago no permite esta operación." },
+        409,
+      );
+    }
+
+    const { data: reconciliation, error: reconciliationError } =
+      await supabase.rpc(
+        "register_late_mercado_pago_payment",
+        {
+          p_payment_id: internalPayment.id,
+          p_provider_payment_id: providerPaymentId,
+          p_amount_cents: internalPayment.amount,
+          p_currency: internalPayment.currency,
+        },
+      );
+
+    if (reconciliationError) {
+      console.error(
+        "Error registrando conciliación:",
+        reconciliationError.message,
+      );
+
+      return jsonResponse(
+        { error: "No fue posible registrar la conciliación." },
+        500,
+      );
     }
 
     return jsonResponse({
-      success: true,
-      message: "Pago verificado y regalo actualizado.",
+      received: true,
+      processed: true,
+      reconciled: true,
+      credited: false,
+      paymentId: internalPayment.id,
+      providerPaymentId,
+      reconciliation,
+      message:
+        "Pago aprobado registrado para revisión. El regalo no fue acreditado automáticamente.",
     });
   } catch (error) {
-    console.error("payment-webhook:", error);
+    console.error(
+      "Error inesperado en payment-webhook:",
+      error instanceof Error ? error.message : error,
+    );
 
-    return jsonResponse({
-      error: "Error al procesar la notificación.",
-    }, 500);
+    return jsonResponse(
+      { error: "Error interno procesando la notificación." },
+      500,
+    );
   }
 });
