@@ -1,6 +1,9 @@
 
-import { createClient } from "npm:@supabase/supabase-js@2";
 
+import {
+  createClient,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -68,7 +71,7 @@ function isValidUUID(value: string): boolean {
 }
 
 async function cancelPaymentAttempt(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any>,
   paymentId: string,
 ): Promise<void> {
   const { error } = await supabase
