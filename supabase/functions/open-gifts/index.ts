@@ -1,4 +1,6 @@
+
 /// <reference types="deno" />
+
 import { createClient } from "@supabase/supabase-js";
 
 const corsHeaders = {
@@ -9,12 +11,12 @@ const corsHeaders = {
 };
 
 interface OpenGiftsRequest {
-  slug: string;
-  ownerToken: string;
+  slug?: unknown;
+  ownerToken?: unknown;
 }
 
 function jsonResponse(
-  data: unknown,
+  data: Record<string, unknown>,
   status = 200,
 ): Response {
   return new Response(JSON.stringify(data), {
@@ -26,8 +28,22 @@ function jsonResponse(
   });
 }
 
-// Generar SHA-256 en hexadecimal.
-// Debe coincidir con el formato utilizado en create-tree.
+// =====================================================
+// VALIDAR UUID
+// =====================================================
+
+function isValidSlug(value: string): boolean {
+  return (
+    value.length <= 80 &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+  );
+}
+
+// =====================================================
+// GENERAR SHA-256 EN HEXADECIMAL
+// Compatible con create-tree
+// =====================================================
+
 async function hashToken(token: string): Promise<string> {
   const encoded = new TextEncoder().encode(token);
 
@@ -41,8 +57,14 @@ async function hashToken(token: string): Promise<string> {
     .join("");
 }
 
+// =====================================================
+// COMPARACIÓN CONSTANT-TIME
+// =====================================================
+
 function safeCompare(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
 
   let result = 0;
 
@@ -53,7 +75,15 @@ function safeCompare(a: string, b: string): boolean {
   return result === 0;
 }
 
+// =====================================================
+// EDGE FUNCTION
+// =====================================================
+
 Deno.serve(async (req: Request) => {
+  // -------------------------------------------------
+  // 1. MÉTODO HTTP
+  // -------------------------------------------------
+
   if (req.method === "OPTIONS") {
     return new Response("ok", {
       headers: corsHeaders,
@@ -61,42 +91,101 @@ Deno.serve(async (req: Request) => {
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({
-      error: "Método no permitido.",
-    }, 405);
+    return jsonResponse(
+      { error: "Método no permitido." },
+      405,
+    );
   }
 
   try {
+    // -------------------------------------------------
+    // 2. CONFIGURACIÓN DE SUPABASE
+    // -------------------------------------------------
+
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
+
     const serviceRoleKey = Deno.env.get(
       "SUPABASE_SERVICE_ROLE_KEY",
     );
 
     if (!supabaseUrl || !serviceRoleKey) {
-      throw new Error(
-        "Configuración de Supabase incompleta.",
+      console.error(
+        "Falta configuración interna de Supabase.",
+      );
+
+      return jsonResponse(
+        { error: "Error de configuración del servidor." },
+        500,
       );
     }
 
-    const body = await req.json() as OpenGiftsRequest;
+    // -------------------------------------------------
+    // 3. VALIDAR SOLICITUD
+    // -------------------------------------------------
 
-    const slug = body.slug?.trim();
-    const ownerToken = body.ownerToken?.trim();
+    let body: OpenGiftsRequest;
+
+    try {
+      const parsed: unknown = await req.json();
+
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        Array.isArray(parsed)
+      ) {
+        return jsonResponse(
+          { error: "La solicitud no tiene un formato válido." },
+          400,
+        );
+      }
+
+      body = parsed as OpenGiftsRequest;
+    } catch {
+      return jsonResponse(
+        { error: "El cuerpo de la solicitud debe ser JSON válido." },
+        400,
+      );
+    }
+
+    const slug =
+      typeof body.slug === "string"
+        ? body.slug.trim().toLowerCase()
+        : "";
+
+    const ownerToken =
+      typeof body.ownerToken === "string"
+        ? body.ownerToken.trim()
+        : "";
 
     if (!slug || !ownerToken) {
-      return jsonResponse({
-        error: "Debes proporcionar el árbol y su token privado.",
-      }, 400);
+      return jsonResponse(
+        {
+          error:
+            "Debes proporcionar el árbol y su token privado.",
+        },
+        400,
+      );
     }
 
-    if (
-      ownerToken.length < 30 ||
-      ownerToken.length > 200
-    ) {
-      return jsonResponse({
-        error: "Token privado no válido.",
-      }, 401);
+    if (!isValidSlug(slug)) {
+      return jsonResponse(
+        { error: "El identificador del árbol no es válido." },
+        400,
+      );
     }
+
+    // create-tree genera un token de 32 bytes en base64url.
+    // Su representación sin padding tiene 43 caracteres.
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ownerToken)) {
+      return jsonResponse(
+        { error: "Token privado no válido." },
+        401,
+      );
+    }
+
+    // -------------------------------------------------
+    // 4. CONEXIÓN SEGURA
+    // -------------------------------------------------
 
     const supabase = createClient(
       supabaseUrl,
@@ -109,34 +198,73 @@ Deno.serve(async (req: Request) => {
       },
     );
 
-    // 1. Calcular el hash del token recibido.
+    // -------------------------------------------------
+    // 5. CALCULAR HASH DEL TOKEN
+    // -------------------------------------------------
+
     const tokenHash = await hashToken(ownerToken);
 
-    // 2. Buscar el árbol y comprobar su propietario.
-    const { data: tree, error: treeError } = await supabase
-      .from("trees")
-      .select(
-        "id, slug, status, release_at, gifts_opened_at, owner_token_hash",
-      )
-      .eq("slug", slug)
-      .maybeSingle();
+    // -------------------------------------------------
+    // 6. BUSCAR ÁRBOL
+    // -------------------------------------------------
 
-    if (treeError) throw treeError;
+    const { data: tree, error: treeError } =
+      await supabase
+        .from("trees")
+        .select(`
+          id,
+          slug,
+          status,
+          release_at,
+          gifts_opened_at,
+          owner_token_hash
+        `)
+        .eq("slug", slug)
+        .maybeSingle();
+
+    if (treeError) {
+      console.error(
+        "Error consultando árbol:",
+        treeError.code,
+      );
+
+      return jsonResponse(
+        { error: "No fue posible consultar el árbol." },
+        500,
+      );
+    }
 
     if (!tree || tree.status !== "active") {
-      return jsonResponse({
-        error: "Árbol no disponible o credenciales incorrectas.",
-      }, 404);
+      return jsonResponse(
+        {
+          error:
+            "Árbol no disponible o credenciales incorrectas.",
+        },
+        404,
+      );
     }
 
-    // 3. Validar el token privado.
-    if (!safeCompare(tokenHash, tree.owner_token_hash)) {
-      return jsonResponse({
-        error: "Árbol no disponible o credenciales incorrectas.",
-      }, 401);
+    // -------------------------------------------------
+    // 7. VERIFICAR PROPIETARIO
+    // -------------------------------------------------
+
+    if (
+      typeof tree.owner_token_hash !== "string" ||
+      !safeCompare(tokenHash, tree.owner_token_hash)
+    ) {
+      return jsonResponse(
+        {
+          error:
+            "Árbol no disponible o credenciales incorrectas.",
+        },
+        401,
+      );
     }
 
-    // 4. Comprobar si ya se inició la apertura.
+    // -------------------------------------------------
+    // 8. COMPROBAR APERTURA ANTERIOR
+    // -------------------------------------------------
+
     if (tree.gifts_opened_at) {
       return jsonResponse({
         success: true,
@@ -146,24 +274,39 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 5. Comprobar la fecha de desbloqueo.
+    // -------------------------------------------------
+    // 9. VALIDAR FECHA DE DESBLOQUEO
+    // -------------------------------------------------
+
     const now = new Date();
+
     const releaseDate = new Date(tree.release_at);
 
     if (Number.isNaN(releaseDate.getTime())) {
-      throw new Error("Fecha de apertura no válida.");
+      console.error("Fecha de desbloqueo inválida.");
+
+      return jsonResponse(
+        { error: "La fecha de desbloqueo no es válida." },
+        500,
+      );
     }
 
     if (now.getTime() < releaseDate.getTime()) {
-      return jsonResponse({
-        error: "Todavía no puedes abrir los regalos.",
-        availableAt: tree.release_at,
-      }, 403);
+      return jsonResponse(
+        {
+          error: "Todavía no puedes abrir los regalos.",
+          availableAt: tree.release_at,
+          message:
+            "Podrás iniciar la apertura cuando llegue la fecha establecida.",
+        },
+        403,
+      );
     }
 
-    // 6. Registrar el inicio de apertura.
-    // El filtro evita que dos solicitudes simultáneas
-    // sobrescriban la fecha de apertura.
+    // -------------------------------------------------
+    // 10. REGISTRAR APERTURA
+    // -------------------------------------------------
+
     const openedAt = now.toISOString();
 
     const { data: updatedTree, error: updateError } =
@@ -179,18 +322,43 @@ Deno.serve(async (req: Request) => {
         .select("id, gifts_opened_at")
         .maybeSingle();
 
-    if (updateError) throw updateError;
+    if (updateError) {
+      console.error(
+        "Error iniciando apertura:",
+        updateError.code,
+      );
 
-    // 7. Comprobar el resultado de la actualización.
+      return jsonResponse(
+        { error: "No fue posible iniciar la apertura." },
+        500,
+      );
+    }
+
+    // -------------------------------------------------
+    // 11. VERIFICAR ACTUALIZACIÓN
+    // -------------------------------------------------
+
     if (!updatedTree) {
-      const { data: currentTree, error: currentError } =
-        await supabase
-          .from("trees")
-          .select("gifts_opened_at, release_at")
-          .eq("id", tree.id)
-          .maybeSingle();
+      const {
+        data: currentTree,
+        error: currentError,
+      } = await supabase
+        .from("trees")
+        .select("gifts_opened_at, release_at")
+        .eq("id", tree.id)
+        .maybeSingle();
 
-      if (currentError) throw currentError;
+      if (currentError) {
+        console.error(
+          "Error verificando apertura:",
+          currentError.code,
+        );
+
+        return jsonResponse(
+          { error: "No fue posible verificar la apertura." },
+          500,
+        );
+      }
 
       if (currentTree?.gifts_opened_at) {
         return jsonResponse({
@@ -201,10 +369,15 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      return jsonResponse({
-        error: "No fue posible iniciar la apertura.",
-      }, 409);
+      return jsonResponse(
+        { error: "No fue posible iniciar la apertura." },
+        409,
+      );
     }
+
+    // -------------------------------------------------
+    // 12. RESPUESTA EXITOSA
+    // -------------------------------------------------
 
     return jsonResponse({
       success: true,
@@ -213,10 +386,16 @@ Deno.serve(async (req: Request) => {
       message: "¡La apertura de regalos ha comenzado!",
     });
   } catch (error) {
-    console.error("open-gifts:", error);
+    console.error(
+      "Error inesperado en open-gifts:",
+      error instanceof Error
+        ? error.message
+        : "Error desconocido",
+    );
 
-    return jsonResponse({
-      error: "Ocurrió un error al iniciar la apertura.",
-    }, 500);
+    return jsonResponse(
+      { error: "Ocurrió un error al iniciar la apertura." },
+      500,
+    );
   }
 });
