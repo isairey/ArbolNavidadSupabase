@@ -1,4 +1,4 @@
-
+/// <reference types="deno" />
 
 import {
   createClient,
