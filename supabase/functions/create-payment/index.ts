@@ -20,6 +20,12 @@ interface PaymentRequest {
   paymentMethod: PaymentMethod;
 }
 
+interface PaymentRecord {
+  id: string;
+  amount: number;
+  status: string;
+}
+
 function jsonResponse(
   data: unknown,
   status = 200,
@@ -56,13 +62,42 @@ function normalizeAmount(value: unknown): number | null {
   return cents;
 }
 
+function isValidUUID(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    .test(value);
+}
+
+async function cancelPaymentAttempt(
+  supabase: ReturnType<typeof createClient>,
+  paymentId: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("payments")
+    .update({
+      status: "cancelled",
+    })
+    .eq("id", paymentId)
+    .eq("status", "pending");
+
+  if (error) {
+    console.error(
+      "No fue posible cancelar el intento:",
+      error,
+    );
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response("ok", {
+      headers: corsHeaders,
+    });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Método no permitido." }, 405);
+    return jsonResponse({
+      error: "Método no permitido.",
+    }, 405);
   }
 
   try {
@@ -70,7 +105,11 @@ Deno.serve(async (req: Request) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
     if (!supabaseUrl || !serviceRoleKey) {
-      throw new Error("Configuración de Supabase incompleta.");
+      console.error("Configuración de Supabase incompleta.");
+
+      return jsonResponse({
+        error: "Servicio temporalmente no disponible.",
+      }, 503);
     }
 
     const supabase = createClient(
@@ -84,11 +123,44 @@ Deno.serve(async (req: Request) => {
       },
     );
 
-    const body = await req.json() as PaymentRequest;
+    // -------------------------------------------------
+    // 1. VALIDAR SOLICITUD
+    // -------------------------------------------------
 
-    const slug = body.slug?.trim();
-    const giftId = body.giftId?.trim();
+    let body: PaymentRequest;
+
+    try {
+      const parsedBody: unknown = await req.json();
+
+      if (
+        typeof parsedBody !== "object" ||
+        parsedBody === null ||
+        Array.isArray(parsedBody)
+      ) {
+        return jsonResponse({
+          error: "El cuerpo de la solicitud no es válido.",
+        }, 400);
+      }
+
+      body = parsedBody as PaymentRequest;
+    } catch {
+      return jsonResponse({
+        error: "El formato JSON de la solicitud no es válido.",
+      }, 400);
+    }
+
+    const slug =
+      typeof body.slug === "string"
+        ? body.slug.trim()
+        : "";
+
+    const giftId =
+      typeof body.giftId === "string"
+        ? body.giftId.trim()
+        : "";
+
     const amountCents = normalizeAmount(body.amount);
+
     const paymentMethod = body.paymentMethod;
 
     if (!slug || !giftId) {
@@ -97,9 +169,16 @@ Deno.serve(async (req: Request) => {
       }, 400);
     }
 
-    if (!amountCents) {
+    if (slug.length > 80 || !isValidUUID(giftId)) {
       return jsonResponse({
-        error: "El importe debe estar entre $10 y $1,000 MXN, con máximo dos decimales.",
+        error: "Los datos del árbol o del regalo no son válidos.",
+      }, 400);
+    }
+
+    if (amountCents === null) {
+      return jsonResponse({
+        error:
+          "El importe debe estar entre $10 y $1,000 MXN, con máximo dos decimales.",
       }, 400);
     }
 
@@ -112,14 +191,37 @@ Deno.serve(async (req: Request) => {
       }, 400);
     }
 
-    // 1. Consultar árbol.
+    // -------------------------------------------------
+    // 2. VALIDAR CONFIGURACIÓN DE MERCADO PAGO
+    // -------------------------------------------------
+
+    const mercadoPagoToken = Deno.env.get(
+      "MP_ACCESS_TOKEN",
+    );
+
+    if (
+      paymentMethod === "mercado_pago" &&
+      !mercadoPagoToken
+    ) {
+      return jsonResponse({
+        error: "Mercado Pago todavía no está configurado.",
+      }, 503);
+    }
+
+    // -------------------------------------------------
+    // 3. CONSULTAR ÁRBOL
+    // -------------------------------------------------
+
     const { data: tree, error: treeError } = await supabase
       .from("trees")
       .select("id, status")
       .eq("slug", slug)
       .maybeSingle();
 
-    if (treeError) throw treeError;
+    if (treeError) {
+      console.error("Error consultando árbol:", treeError);
+      throw treeError;
+    }
 
     if (!tree || tree.status !== "active") {
       return jsonResponse({
@@ -127,16 +229,27 @@ Deno.serve(async (req: Request) => {
       }, 404);
     }
 
-    // 2. Consultar configuración.
-    const { data: settings, error: settingsError } = await supabase
-      .from("tree_settings")
-      .select(
-        "allow_money_gifts, payment_instructions",
-      )
-      .eq("tree_id", tree.id)
-      .maybeSingle();
+    // -------------------------------------------------
+    // 4. CONSULTAR CONFIGURACIÓN
+    // -------------------------------------------------
 
-    if (settingsError) throw settingsError;
+    const { data: settings, error: settingsError } =
+      await supabase
+        .from("tree_settings")
+        .select(
+          "allow_money_gifts, payment_instructions",
+        )
+        .eq("tree_id", tree.id)
+        .maybeSingle();
+
+    if (settingsError) {
+      console.error(
+        "Error consultando configuración:",
+        settingsError,
+      );
+
+      throw settingsError;
+    }
 
     if (!settings?.allow_money_gifts) {
       return jsonResponse({
@@ -144,15 +257,21 @@ Deno.serve(async (req: Request) => {
       }, 403);
     }
 
-    // 3. Comprobar que el regalo pertenece al árbol.
+    // -------------------------------------------------
+    // 5. VALIDAR REGALO
+    // -------------------------------------------------
+
     const { data: gift, error: giftError } = await supabase
       .from("gifts")
-      .select("id, tree_id, gift_type, status")
+      .select("id, gift_type, status")
       .eq("id", giftId)
       .eq("tree_id", tree.id)
       .maybeSingle();
 
-    if (giftError) throw giftError;
+    if (giftError) {
+      console.error("Error consultando regalo:", giftError);
+      throw giftError;
+    }
 
     if (!gift || gift.gift_type !== "money") {
       return jsonResponse({
@@ -166,34 +285,95 @@ Deno.serve(async (req: Request) => {
       }, 409);
     }
 
-    // 4. Validar disponibilidad de Mercado Pago.
-    const mercadoPagoToken = Deno.env.get("MP_ACCESS_TOKEN");
+    // -------------------------------------------------
+    // 6. CREAR INTENTO MEDIANTE FUNCIÓN SQL
+    // -------------------------------------------------
 
-    if (
-      paymentMethod === "mercado_pago" &&
-      !mercadoPagoToken
-    ) {
-      return jsonResponse({
-        error: "Mercado Pago todavía no está configurado.",
-      }, 503);
+    // Esta función:
+    // - Valida el árbol.
+    // - Comprueba la configuración.
+    // - Bloquea el regalo.
+    // - Impide pagos duplicados.
+    // - Cancela intentos pendientes anteriores.
+    // - Crea el nuevo intento de forma transaccional.
+
+    const { data: paymentData, error: paymentError } =
+      await supabase.rpc("create_payment_attempt", {
+        p_tree_id: tree.id,
+        p_gift_id: gift.id,
+        p_payment_method: paymentMethod,
+        p_amount_cents: amountCents,
+      });
+
+    if (paymentError) {
+      console.error(
+        "Error creando intento de pago:",
+        paymentError,
+      );
+
+      const errorMessage = paymentError.message ?? "";
+
+      if (
+        errorMessage.includes("ya tiene un pago acreditado") ||
+        errorMessage.includes("ya no está disponible")
+      ) {
+        return jsonResponse({
+          error: errorMessage,
+        }, 409);
+      }
+
+      if (
+        errorMessage.includes("no acepta regalos económicos")
+      ) {
+        return jsonResponse({
+          error: errorMessage,
+        }, 403);
+      }
+
+      if (
+        errorMessage.includes("no existe") ||
+        errorMessage.includes("no es económico")
+      ) {
+        return jsonResponse({
+          error: errorMessage,
+        }, 404);
+      }
+
+      if (
+        errorMessage.includes("importe") ||
+        errorMessage.includes("Método de pago")
+      ) {
+        return jsonResponse({
+          error: errorMessage,
+        }, 400);
+      }
+
+      throw paymentError;
     }
 
-    // 5. Crear registro pendiente.
-    const { data: payment, error: paymentError } = await supabase
-      .from("payments")
-      .insert({
-        tree_id: tree.id,
-        gift_id: gift.id,
-        payment_method: paymentMethod,
-        amount: amountCents,
-        status: "pending",
-      })
-      .select("id, amount, status")
-      .single();
+    if (
+      !paymentData ||
+      typeof paymentData !== "object" ||
+      !("id" in paymentData) ||
+      !("amount" in paymentData) ||
+      !("status" in paymentData)
+    ) {
+      console.error(
+        "Respuesta inesperada de create_payment_attempt:",
+        paymentData,
+      );
 
-    if (paymentError) throw paymentError;
+      throw new Error(
+        "No fue posible recuperar el intento de pago.",
+      );
+    }
 
-    // 6. Preparar transferencia bancaria.
+    const payment = paymentData as PaymentRecord;
+
+    // -------------------------------------------------
+    // 7. PREPARAR TRANSFERENCIA BANCARIA
+    // -------------------------------------------------
+
     if (paymentMethod === "bank_transfer") {
       return jsonResponse({
         success: true,
@@ -210,57 +390,95 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 7. Crear preferencia de Mercado Pago.
+    // -------------------------------------------------
+    // 8. CREAR PREFERENCIA DE MERCADO PAGO
+    // -------------------------------------------------
+
     const webhookUrl =
       `${supabaseUrl}/functions/v1/payment-webhook`;
 
-    const preferenceResponse = await fetch(
-      "https://api.mercadopago.com/checkout/preferences",
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${mercadoPagoToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          items: [
-            {
-              id: payment.id,
-              title: "Regalo económico - Mi Árbol de Navidad",
-              quantity: 1,
-              currency_id: "MXN",
-              unit_price: amountCents / 100,
-            },
-          ],
-          external_reference: payment.id,
-          notification_url: webhookUrl,
-        }),
-      },
-    );
+    let preferenceResponse: Response;
 
-    const preference = await preferenceResponse.json();
+    try {
+      preferenceResponse = await fetch(
+        "https://api.mercadopago.com/checkout/preferences",
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${mercadoPagoToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            items: [
+              {
+                id: payment.id,
+                title: "Regalo económico - Mi Árbol de Navidad",
+                quantity: 1,
+                currency_id: "MXN",
+                unit_price: payment.amount / 100,
+              },
+            ],
+            external_reference: payment.id,
+            notification_url: webhookUrl,
+          }),
+          signal: AbortSignal.timeout(20000),
+        },
+      );
+    } catch (error) {
+      // No cancelamos automáticamente aquí:
+      // un error de red puede ocurrir después de que
+      // Mercado Pago haya recibido la solicitud.
+
+      console.error(
+        "Error de comunicación con Mercado Pago:",
+        error,
+      );
+
+      return jsonResponse({
+        error:
+          "No fue posible confirmar la creación del enlace de pago. Intenta nuevamente.",
+        paymentId: payment.id,
+      }, 502);
+    }
+
+    let preference: {
+      id?: string;
+      init_point?: string;
+      sandbox_init_point?: string;
+      message?: string;
+    };
+
+    try {
+      preference = await preferenceResponse.json();
+    } catch {
+      preference = {};
+    }
 
     if (
       !preferenceResponse.ok ||
+      typeof preference.init_point !== "string" ||
       !preference.init_point
     ) {
-      // Eliminar el registro si Mercado Pago no pudo
-      // generar el enlace de pago.
-      await supabase
-        .from("payments")
-        .delete()
-        .eq("id", payment.id)
-        .eq("status", "pending");
-
       console.error(
         "Error de Mercado Pago:",
         preference,
+      );
+
+      // La respuesta fue recibida, pero no se pudo
+      // generar una preferencia utilizable.
+      await cancelPaymentAttempt(
+        supabase,
+        payment.id,
       );
 
       return jsonResponse({
         error: "No fue posible generar el enlace de pago.",
       }, 502);
     }
+
+    // -------------------------------------------------
+    // 9. RESPUESTA EXITOSA
+    // -------------------------------------------------
 
     return jsonResponse({
       success: true,
