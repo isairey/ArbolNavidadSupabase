@@ -2,132 +2,137 @@
 import {
   Gift,
   Heart,
+  Wallet,
   MessageCircle,
-  Coins,
-  Sparkles,
+  TrendingUp,
 } from "lucide-react";
 
 interface GiftsReceivedProps {
   total: number;
   virtualGifts: number;
   moneyGifts: number;
-  unreadMessages?: number;
+  unreadMessages: number;
   loading?: boolean;
   className?: string;
+}
+
+interface SummaryCardProps {
+  label: string;
+  value: number;
+  description: string;
+  icon: React.ReactNode;
+  accent: "green" | "gold" | "rose" | "blue";
+}
+
+function SummaryCard({
+  label,
+  value,
+  description,
+  icon,
+  accent,
+}: SummaryCardProps) {
+  return (
+    <article
+      className={`gifts-received__card gifts-received__card--${accent}`}
+    >
+      <div className="gifts-received__card-top">
+        <span className="gifts-received__card-icon">
+          {icon}
+        </span>
+
+        <TrendingUp
+          size={16}
+          className="gifts-received__trend"
+        />
+      </div>
+
+      <span className="gifts-received__label">
+        {label}
+      </span>
+
+      <strong className="gifts-received__value">
+        {value.toLocaleString("es-MX")}
+      </strong>
+
+      <span className="gifts-received__description">
+        {description}
+      </span>
+    </article>
+  );
 }
 
 function GiftsReceived({
   total,
   virtualGifts,
   moneyGifts,
-  unreadMessages = 0,
+  unreadMessages,
   loading = false,
   className = "",
 }: GiftsReceivedProps) {
-  const safeTotal = Math.max(0, total);
-  const safeVirtual = Math.max(0, virtualGifts);
-  const safeMoney = Math.max(0, moneyGifts);
-  const safeUnread = Math.max(0, unreadMessages);
-
-  const statistics = [
+  const cards = [
     {
       label: "Total de regalos",
-      value: safeTotal,
-      icon: Gift,
-      className: "gifts-received__card--total",
+      value: total,
+      description: "Regalos registrados",
+      icon: <Gift size={22} />,
+      accent: "green" as const,
     },
     {
       label: "Regalos virtuales",
-      value: safeVirtual,
-      icon: Sparkles,
-      className: "gifts-received__card--virtual",
+      value: virtualGifts,
+      description: "Detalles sin costo",
+      icon: <Heart size={22} />,
+      accent: "rose" as const,
     },
     {
       label: "Regalos económicos",
-      value: safeMoney,
-      icon: Coins,
-      className: "gifts-received__card--money",
+      value: moneyGifts,
+      description: "Modalidad en desarrollo",
+      icon: <Wallet size={22} />,
+      accent: "gold" as const,
     },
     {
-      label: "Mensajes nuevos",
-      value: safeUnread,
-      icon: MessageCircle,
-      className: "gifts-received__card--messages",
+      label: "Mensajes pendientes",
+      value: unreadMessages,
+      description: "Mensajes por revisar",
+      icon: <MessageCircle size={22} />,
+      accent: "blue" as const,
     },
   ];
 
   if (loading) {
     return (
-      <section
-        className={`gifts-received ${className}`.trim()}
-        aria-label="Resumen de regalos"
+      <div
+        className={`gifts-received gifts-received--loading ${className}`}
+        aria-label="Cargando resumen de regalos"
       >
-        <div className="gifts-received__loading">
-          <span className="gifts-received__spinner" />
-          <p>Calculando tus regalos...</p>
-        </div>
-      </section>
+        {cards.map((card) => (
+          <div
+            className="gifts-received__skeleton"
+            key={card.label}
+          >
+            <span />
+            <span />
+            <span />
+          </div>
+        ))}
+      </div>
     );
   }
 
   return (
-    <section
-      className={`gifts-received ${className}`.trim()}
-    >
-      <div className="gifts-received__header">
-        <div>
-          <h3 className="gifts-received__title">
-            Tus regalos
-          </h3>
-
-          <p className="gifts-received__subtitle">
-            Un resumen de los detalles que has recibido.
-          </p>
-        </div>
-
-        <span className="gifts-received__decoration">
-          <Heart size={22} />
-        </span>
-      </div>
-
-      <div className="gifts-received__grid">
-        {statistics.map((statistic) => {
-          const Icon = statistic.icon;
-
-          return (
-            <article
-              key={statistic.label}
-              className={`gifts-received__card ${statistic.className}`}
-            >
-              <span className="gifts-received__card-icon">
-                <Icon size={22} />
-              </span>
-
-              <div className="gifts-received__card-content">
-                <span className="gifts-received__card-value">
-                  {statistic.value.toLocaleString("es-MX")}
-                </span>
-
-                <span className="gifts-received__card-label">
-                  {statistic.label}
-                </span>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-
-      {safeTotal === 0 && (
-        <div className="gifts-received__empty">
-          <Sparkles size={17} />
-
-          <p>
-            Cuando recibas tu primer regalo, aparecerá reflejado
-            en este resumen.
-          </p>
-        </div>
-      )}
-    </section>
+    <div className={`gifts-received ${className}`}>
+      {cards.map((card) => (
+        <SummaryCard
+          key={card.label}
+          label={card.label}
+          value={card.value}
+          description={card.description}
+          icon={card.icon}
+          accent={card.accent}
+        />
+      ))}
+    </div>
   );
 }
 
