@@ -1,3 +1,4 @@
+/// <reference types="deno" />
 import { createClient } from "@supabase/supabase-js";
 
 const corsHeaders = {
