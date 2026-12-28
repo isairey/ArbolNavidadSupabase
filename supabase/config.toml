@@ -2,7 +2,8 @@
 verify_jwt = false
 
 
-
+[functions.send-gift]
+verify_jwt = false
 
 [functions.get-public-tree]
 verify_jwt = false
