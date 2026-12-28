@@ -1,16 +1,14 @@
+
 import { createClient } from "npm:@supabase/supabase-js@2";
 /// <reference types="deno" />
-
-
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-application-name",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Max-Age": "86400",
 };
-
-type GiftType = "virtual" | "money";
 
 type GiftRequest = {
   slug?: unknown;
@@ -42,11 +40,12 @@ function isValidUUID(value: string): boolean {
 
 Deno.serve(async (request: Request) => {
   // =====================================================
-  // 1. MÉTODO HTTP
+  // 1. CORS Y MÉTODO HTTP
   // =====================================================
 
   if (request.method === "OPTIONS") {
-    return new Response("ok", {
+    return new Response(null, {
+      status: 204,
       headers: corsHeaders,
     });
   }
