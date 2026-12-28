@@ -31,9 +31,6 @@ export function useTree(): UseTreeReturn {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /**
-   * Crea un árbol nuevo.
-   */
   const createNewTree = useCallback(
     async (input: CreateTreeInput): Promise<CreateTreeResponse> => {
       if (creating) {
@@ -68,15 +65,13 @@ export function useTree(): UseTreeReturn {
     [creating]
   );
 
-  /**
-   * Consulta un árbol público mediante su slug.
-   */
   const fetchTree = useCallback(
     async (slug: string): Promise<PublicTreeResponse> => {
       const normalizedSlug = slug.trim();
 
       if (!normalizedSlug) {
-        const message = "Debes proporcionar el identificador del árbol.";
+        const message =
+          "Debes proporcionar el identificador del árbol.";
 
         setTree(null);
         setError(message);
@@ -103,7 +98,7 @@ export function useTree(): UseTreeReturn {
         setTree(null);
         setError(message);
 
-        throw err;
+        throw new Error(message);
       } finally {
         setLoading(false);
       }
@@ -111,17 +106,11 @@ export function useTree(): UseTreeReturn {
     []
   );
 
-  /**
-   * Limpia el árbol y el mensaje de error.
-   */
   const clearTree = useCallback(() => {
     setTree(null);
     setError(null);
   }, []);
 
-  /**
-   * Limpia únicamente el mensaje de error.
-   */
   const clearError = useCallback(() => {
     setError(null);
   }, []);

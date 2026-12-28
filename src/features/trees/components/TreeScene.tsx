@@ -21,8 +21,15 @@ function TreeScene({
   className = "",
   backgroundColor,
 }: TreeSceneProps) {
+  const validBackgroundColor =
+    backgroundColor && /^#[0-9A-Fa-f]{6}$/.test(backgroundColor)
+      ? backgroundColor
+      : undefined;
+
   const sceneStyle: CSSProperties = {
-    ...(backgroundColor ? { backgroundColor } : {}),
+    ...(validBackgroundColor
+      ? { backgroundColor: validBackgroundColor }
+      : {}),
   };
 
   return (
@@ -32,9 +39,17 @@ function TreeScene({
       aria-label={`Escenario del árbol de Navidad${name ? ` de ${name}` : ""}`}
     >
       <div className="tree-scene__background" aria-hidden="true">
-        <span className="tree-scene__star tree-scene__star--one">✦</span>
-        <span className="tree-scene__star tree-scene__star--two">✧</span>
-        <span className="tree-scene__star tree-scene__star--three">✦</span>
+        <span className="tree-scene__star tree-scene__star--one">
+          ✦
+        </span>
+
+        <span className="tree-scene__star tree-scene__star--two">
+          ✧
+        </span>
+
+        <span className="tree-scene__star tree-scene__star--three">
+          ✦
+        </span>
       </div>
 
       <div className="tree-scene__content">
