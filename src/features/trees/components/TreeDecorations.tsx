@@ -1,38 +1,42 @@
 
 import type { CSSProperties } from "react";
 
-export type DecorationType =
-  | "ornament"
-  | "star"
-  | "snowflake"
-  | "bell"
-  | "candy"
-  | "heart";
+import type {
+  DecorationType,
+  TreeDecoration,
+} from "../../../types/tree.types";
 
-export interface TreeDecoration {
-  id: string;
-  type: DecorationType;
-  color: string;
-  size?: number;
-  position: {
-    x: number;
-    y: number;
-  };
-}
+// Reexportar tipos para mantener compatibilidad
+// con los componentes que los importan desde este archivo.
+export type { DecorationType, TreeDecoration };
+
+// =====================================================
+// PROPS
+// =====================================================
 
 interface TreeDecorationsProps {
   decorations?: TreeDecoration[];
   className?: string;
 }
 
+// =====================================================
+// FORMAS SVG
+// =====================================================
+
+interface DecorationShapeProps {
+  type: DecorationType;
+  color: string;
+}
+
 function DecorationShape({
   type,
   color,
-}: {
-  type: DecorationType;
-  color: string;
-}) {
+}: DecorationShapeProps) {
   switch (type) {
+    // -------------------------------------------------
+    // ESTRELLA
+    // -------------------------------------------------
+
     case "star":
       return (
         <path
@@ -40,6 +44,10 @@ function DecorationShape({
           fill={color}
         />
       );
+
+    // -------------------------------------------------
+    // COPO DE NIEVE
+    // -------------------------------------------------
 
     case "snowflake":
       return (
@@ -50,28 +58,62 @@ function DecorationShape({
           fill="none"
         >
           <path d="M12 2 V22 M3.3 7 L20.7 17 M3.3 17 L20.7 7" />
+
           <path d="M12 2 L9 5 M12 2 L15 5 M12 22 L9 19 M12 22 L15 19" />
         </g>
       );
+
+    // -------------------------------------------------
+    // CAMPANA
+    // -------------------------------------------------
 
     case "bell":
       return (
         <g fill={color}>
           <path d="M5 17 C6 14 6 13 6 10 C6 6 8.5 4 12 4 C15.5 4 18 6 18 10 C18 13 18 14 19 17 Z" />
+
           <circle cx="12" cy="20" r="2" />
-          <path d="M10 3 Q12 0 14 3" fill="none" stroke={color} strokeWidth="1.5" />
+
+          <path
+            d="M10 3 Q12 0 14 3"
+            fill="none"
+            stroke={color}
+            strokeWidth="1.5"
+          />
         </g>
       );
+
+    // -------------------------------------------------
+    // CARAMELO
+    // -------------------------------------------------
 
     case "candy":
       return (
         <g fill={color}>
           <path d="M3 12 L0 7 L5 8 L7 10 Z" />
+
           <path d="M21 12 L24 7 L19 8 L17 10 Z" />
-          <rect x="5" y="5" width="14" height="14" rx="7" />
-          <path d="M8 7 L15 17 M13 6 L17 12" stroke="#FFFFFF" strokeWidth="2" fill="none" />
+
+          <rect
+            x="5"
+            y="5"
+            width="14"
+            height="14"
+            rx="7"
+          />
+
+          <path
+            d="M8 7 L15 17 M13 6 L17 12"
+            stroke="#FFFFFF"
+            strokeWidth="2"
+            fill="none"
+          />
         </g>
       );
+
+    // -------------------------------------------------
+    // CORAZÓN
+    // -------------------------------------------------
 
     case "heart":
       return (
@@ -80,6 +122,10 @@ function DecorationShape({
           fill={color}
         />
       );
+
+    // -------------------------------------------------
+    // ESFERA
+    // -------------------------------------------------
 
     case "ornament":
     default:
@@ -91,7 +137,14 @@ function DecorationShape({
             strokeWidth="1.5"
             fill="none"
           />
-          <circle cx="12" cy="13" r="9" fill={color} />
+
+          <circle
+            cx="12"
+            cy="13"
+            r="9"
+            fill={color}
+          />
+
           <ellipse
             cx="9"
             cy="9"
@@ -106,21 +159,47 @@ function DecorationShape({
   }
 }
 
+// =====================================================
+// COMPONENTE PRINCIPAL
+// =====================================================
+
 function TreeDecorations({
   decorations = [],
   className = "",
 }: TreeDecorationsProps) {
+  if (decorations.length === 0) {
+    return null;
+  }
+
   return (
     <div
       className={`tree-decorations ${className}`.trim()}
       aria-label="Decoraciones del árbol"
     >
       {decorations.map((decoration) => {
+        // Limitar posiciones para evitar que una decoración
+        // se dibuje fuera del área del árbol.
+        const x = Math.min(
+          100,
+          Math.max(0, decoration.position.x)
+        );
+
+        const y = Math.min(
+          100,
+          Math.max(0, decoration.position.y)
+        );
+
+        // Evitar tamaños inválidos.
+        const size = Math.min(
+          100,
+          Math.max(8, decoration.size ?? 28)
+        );
+
         const style: CSSProperties = {
-          left: `${decoration.position.x}%`,
-          top: `${decoration.position.y}%`,
-          width: decoration.size ?? 28,
-          height: decoration.size ?? 28,
+          left: `${x}%`,
+          top: `${y}%`,
+          width: `${size}px`,
+          height: `${size}px`,
         };
 
         return (
@@ -134,7 +213,9 @@ function TreeDecorations({
               viewBox="0 0 24 24"
               width="100%"
               height="100%"
+              xmlns="http://www.w3.org/2000/svg"
               aria-hidden="true"
+              focusable="false"
             >
               <DecorationShape
                 type={decoration.type}

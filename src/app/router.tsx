@@ -4,11 +4,16 @@ import {
   Link,
   Outlet,
   useLocation,
-  useParams,
 } from "react-router-dom";
 
 import MainLayout from "../layouts/MainLayout";
+
 import HomePage from "../features/trees/pages/HomePage";
+import CreateTreePage from "../features/trees/pages/CreateTreePage";
+import PublicTreePage from "../features/trees/pages/PublicTreePage";
+
+import SendGiftPage from "../features/gifts/pages/SendGiftPage";
+import DashboardPage from "../features/dashboard/pages/DashboardPage";
 
 function RoutePlaceholder({ title }: { title: string }) {
   const location = useLocation();
@@ -30,18 +35,6 @@ function RoutePlaceholder({ title }: { title: string }) {
   );
 }
 
-function PublicTreeRoute() {
-  const { slug } = useParams();
-
-  return <RoutePlaceholder title={`Árbol de ${slug}`} />;
-}
-
-function AdminRoute() {
-  const { slug } = useParams();
-
-  return <RoutePlaceholder title={`Administración de ${slug}`} />;
-}
-
 function AppLayout() {
   return (
     <MainLayout>
@@ -60,27 +53,31 @@ export const router = createBrowserRouter([
       },
       {
         path: "/crear",
-        element: <RoutePlaceholder title="Crear mi árbol" />,
+        element: <CreateTreePage />,
       },
       {
         path: "/arbol/:slug",
-        element: <PublicTreeRoute />,
+        element: <PublicTreePage />,
       },
       {
         path: "/arbol/:slug/regalo",
-        element: <RoutePlaceholder title="Enviar un regalo" />,
+        element: <SendGiftPage />,
       },
       {
         path: "/admin/:slug",
-        element: <AdminRoute />,
+        element: <DashboardPage />,
       },
       {
         path: "/admin/:slug/regalos",
-        element: <AdminRoute />,
+        element: (
+          <RoutePlaceholder title="Regalos recibidos" />
+        ),
       },
       {
         path: "/admin/:slug/configuracion",
-        element: <AdminRoute />,
+        element: (
+          <RoutePlaceholder title="Configuración del árbol" />
+        ),
       },
       {
         path: "*",

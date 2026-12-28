@@ -1,7 +1,7 @@
-
+import { createClient } from "npm:@supabase/supabase-js@2";
 /// <reference types="deno" />
 
-import { createClient } from "@supabase/supabase-js";
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

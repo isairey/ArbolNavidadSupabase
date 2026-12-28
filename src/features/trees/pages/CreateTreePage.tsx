@@ -1,36 +1,54 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, TreePine } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  TreePine,
+} from "lucide-react";
 
 import Button from "../../../components/ui/Button";
 import Loader from "../../../components/ui/Loader";
 import TreeCustomizer from "../components/TreeCustomizer";
 import TreeNameForm from "../components/TreeNameForm";
+
 import { useTree } from "../hooks/useTree";
 import { useAuth } from "../../auth/hooks/useAuth";
 
 import type {
   CreateTreeInput,
+  TreeDecoration,
 } from "../../../types/tree.types";
 
 interface TreeDetails {
+  ownerName: string;
   name: string;
   description: string;
 }
 
+interface TreeCustomizerConfiguration {
+  name: string;
+  decorations: TreeDecoration[];
+  backgroundColor: string;
+}
+
 function CreateTreePage() {
   const navigate = useNavigate();
+
   const { createNewTree, creating, error } = useTree();
+  const { setOwnerSession } = useAuth();
 
   const [step, setStep] = useState(1);
   const [details, setDetails] = useState<TreeDetails | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const [treeAppearance, setTreeAppearance] = useState({
-    name: "",
-    decorations: [],
-    backgroundColor: "#F8F6EF",
-  });
+  const [treeAppearance, setTreeAppearance] =
+    useState<TreeCustomizerConfiguration>({
+      name: "",
+      decorations: [],
+      backgroundColor: "#F8F6EF",
+    });
 
   const handleDetailsSubmit = (values: TreeDetails) => {
     setDetails(values);
@@ -40,32 +58,54 @@ function CreateTreePage() {
       name: values.name,
     }));
 
+    setLocalError(null);
     setStep(2);
   };
 
   const handleCreateTree = async () => {
-    if (!details) {
+    if (!details || creating) {
       return;
     }
 
+    setLocalError(null);
+
     const input: CreateTreeInput = {
-      name: details.name,
-      description: details.description || undefined,
+      ownerName: details.ownerName.trim(),
+      name: details.name.trim(),
+      description: details.description.trim() || undefined,
+      customizations: {
+        backgroundColor: treeAppearance.backgroundColor,
+        decorations: treeAppearance.decorations,
+      },
     };
 
     try {
       const response = await createNewTree(input);
 
-      // El token se entrega una sola vez al propietario.
+      if (
+        !response?.success ||
+        !response.tree?.slug ||
+        !response.ownerToken
+      ) {
+        throw new Error(
+          "No se recibió correctamente la información de acceso del árbol."
+        );
+      }
+
+      setOwnerSession(
+        response.tree.slug,
+        response.ownerToken
+      );
+
       navigate(`/admin/${response.tree.slug}`, {
         replace: true,
-        state: {
-          ownerToken: response.ownerToken,
-          newlyCreated: true,
-        },
       });
-    } catch {
-      // El error se muestra debajo del botón.
+    } catch (err) {
+      setLocalError(
+        err instanceof Error
+          ? err.message
+          : "No fue posible crear el árbol. Inténtalo nuevamente."
+      );
     }
   };
 
@@ -121,14 +161,20 @@ function CreateTreePage() {
 
               <div>
                 <h2>Comencemos con tu árbol</h2>
+
                 <p>
-                  Cuéntanos cómo quieres llamar a tu árbol navideño.
+                  Cuéntanos quién lo crea y cómo quieres llamar a tu
+                  árbol navideño.
                 </p>
               </div>
             </div>
 
             <TreeNameForm
+              initialOwnerName={details?.ownerName ?? ""}
+              initialName={details?.name ?? ""}
+              initialDescription={details?.description ?? ""}
               onSubmit={handleDetailsSubmit}
+              loading={creating}
             />
           </section>
         )}
@@ -142,6 +188,7 @@ function CreateTreePage() {
 
               <div>
                 <h2>Personaliza tu árbol</h2>
+
                 <p>
                   Elige los adornos y colores que más te gusten.
                 </p>
@@ -155,9 +202,12 @@ function CreateTreePage() {
               onChange={setTreeAppearance}
             />
 
-            {error && (
-              <div className="create-tree-error" role="alert">
-                {error}
+            {(localError || error) && (
+              <div
+                className="create-tree-error"
+                role="alert"
+              >
+                {localError || error}
               </div>
             )}
 
@@ -165,7 +215,10 @@ function CreateTreePage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setStep(1)}
+                onClick={() => {
+                  setLocalError(null);
+                  setStep(1);
+                }}
                 disabled={creating}
               >
                 <ArrowLeft size={17} />

@@ -1,3 +1,4 @@
+
 import { useCallback, useState } from "react";
 
 import {
@@ -35,6 +36,10 @@ export function useTree(): UseTreeReturn {
    */
   const createNewTree = useCallback(
     async (input: CreateTreeInput): Promise<CreateTreeResponse> => {
+      if (creating) {
+        throw new Error("Ya se está creando un árbol.");
+      }
+
       setCreating(true);
       setError(null);
 
@@ -42,6 +47,7 @@ export function useTree(): UseTreeReturn {
         const response = await createTreeService(input);
 
         setTree({
+          success: response.success,
           tree: response.tree,
           settings: response.settings,
         });
@@ -59,7 +65,7 @@ export function useTree(): UseTreeReturn {
         setCreating(false);
       }
     },
-    []
+    [creating]
   );
 
   /**
@@ -67,11 +73,23 @@ export function useTree(): UseTreeReturn {
    */
   const fetchTree = useCallback(
     async (slug: string): Promise<PublicTreeResponse> => {
+      const normalizedSlug = slug.trim();
+
+      if (!normalizedSlug) {
+        const message = "Debes proporcionar el identificador del árbol.";
+
+        setTree(null);
+        setError(message);
+
+        throw new Error(message);
+      }
+
       setLoading(true);
       setError(null);
+      setTree(null);
 
       try {
-        const response = await getPublicTree(slug);
+        const response = await getPublicTree(normalizedSlug);
 
         setTree(response);
 
@@ -84,6 +102,7 @@ export function useTree(): UseTreeReturn {
 
         setTree(null);
         setError(message);
+
         throw err;
       } finally {
         setLoading(false);
@@ -93,7 +112,7 @@ export function useTree(): UseTreeReturn {
   );
 
   /**
-   * Limpia el árbol almacenado en el hook.
+   * Limpia el árbol y el mensaje de error.
    */
   const clearTree = useCallback(() => {
     setTree(null);

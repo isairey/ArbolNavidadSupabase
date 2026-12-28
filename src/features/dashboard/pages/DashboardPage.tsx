@@ -25,7 +25,11 @@ export default function DashboardPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
 
-  const { logout } = useAuth();
+  const {
+    session,
+    isAuthenticated,
+    logout,
+  } = useAuth();
 
   const {
     tree,
@@ -47,14 +51,31 @@ export default function DashboardPage() {
 
   const [copied, setCopied] = useState(false);
 
+  const hasValidSession = Boolean(
+    slug &&
+    isAuthenticated &&
+    session &&
+    session.treeSlug === slug
+  );
+
   useEffect(() => {
-    if (!slug) {
+    if (!slug || !hasValidSession) {
+      clearTree();
+      clearDashboard();
+
       navigate("/", { replace: true });
       return;
     }
 
     void fetchTree(slug);
-  }, [slug, fetchTree, navigate]);
+  }, [
+    slug,
+    hasValidSession,
+    fetchTree,
+    clearTree,
+    clearDashboard,
+    navigate,
+  ]);
 
   const publicTreeUrl = useMemo(() => {
     if (!slug) return "";
@@ -67,6 +88,7 @@ export default function DashboardPage() {
 
     try {
       await navigator.clipboard.writeText(publicTreeUrl);
+
       setCopied(true);
 
       window.setTimeout(() => {
@@ -80,7 +102,7 @@ export default function DashboardPage() {
   };
 
   const handleRefresh = async () => {
-    if (!slug) return;
+    if (!slug || !hasValidSession) return;
 
     await fetchTree(slug);
     await refresh();
@@ -94,12 +116,14 @@ export default function DashboardPage() {
     navigate("/", { replace: true });
   };
 
-  const handleSaveSettings = async (_settings: {
-    allow_anonymous: boolean;
-    allow_named_gifts: boolean;
-    allow_virtual_gifts: boolean;
-    allow_money_gifts: boolean;
-  }) => {
+  const handleSaveSettings = async (
+    _settings: {
+      allow_anonymous: boolean;
+      allow_named_gifts: boolean;
+      allow_virtual_gifts: boolean;
+      allow_money_gifts: boolean;
+    }
+  ) => {
     setError(
       "La configuración todavía no está conectada al servicio de guardado."
     );
@@ -107,12 +131,41 @@ export default function DashboardPage() {
 
   const errorMessage = dashboardError || treeError;
 
+  if (!hasValidSession) {
+    return (
+      <main className="dashboard-page">
+        <div className="dashboard-page__container">
+          <div className="dashboard-page__error">
+            <TreePine size={36} />
+
+            <h1>Acceso no autorizado</h1>
+
+            <p>
+              Necesitas la sesión privada del propietario de este
+              árbol para acceder al panel de administración.
+            </p>
+
+            <Link
+              to="/"
+              className="dashboard-page__button"
+            >
+              Volver al inicio
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (treeLoading && !tree) {
     return (
       <main className="dashboard-page">
         <div className="dashboard-page__container">
           <div className="dashboard-page__loading">
-            <RefreshCw size={28} className="dashboard-page__spinner" />
+            <RefreshCw
+              size={28}
+              className="dashboard-page__spinner"
+            />
 
             <p>Cargando tu árbol de Navidad...</p>
           </div>
@@ -135,9 +188,30 @@ export default function DashboardPage() {
                 "No encontramos el árbol solicitado."}
             </p>
 
-            <Link to="/" className="dashboard-page__button">
+            <Link
+              to="/"
+              className="dashboard-page__button"
+            >
               Volver al inicio
             </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // Evita mostrar accidentalmente datos de otro árbol.
+  if (tree.tree.slug !== slug) {
+    return (
+      <main className="dashboard-page">
+        <div className="dashboard-page__container">
+          <div className="dashboard-page__loading">
+            <RefreshCw
+              size={28}
+              className="dashboard-page__spinner"
+            />
+
+            <p>Verificando el árbol...</p>
           </div>
         </div>
       </main>
@@ -207,8 +281,8 @@ export default function DashboardPage() {
             </h2>
 
             <p>
-              Administra tus regalos y comparte la alegría de la Navidad
-              con las personas que más quieres.
+              Administra tus regalos y comparte la alegría de la
+              Navidad con las personas que más quieres.
             </p>
 
             <div className="dashboard-page__welcome-actions">
@@ -277,7 +351,8 @@ export default function DashboardPage() {
               <h2>Regalos recibidos</h2>
 
               <p>
-                Aquí podrás consultar los regalos y mensajes que te envíen.
+                Aquí podrás consultar los regalos y mensajes que
+                te envíen.
               </p>
             </div>
           </div>
@@ -306,8 +381,8 @@ export default function DashboardPage() {
 
         <footer className="dashboard-page__footer">
           <p>
-            Mi Árbol de Navidad · Un espacio para compartir momentos
-            especiales.
+            Mi Árbol de Navidad · Un espacio para compartir
+            momentos especiales.
           </p>
 
           <Link to="/">
