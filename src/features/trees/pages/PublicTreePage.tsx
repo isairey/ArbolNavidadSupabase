@@ -1,5 +1,5 @@
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Gift,
@@ -7,6 +7,7 @@ import {
   TreePine,
   Snowflake,
   PackageOpen,
+  LockKeyhole,
 } from "lucide-react";
 
 import Loader from "../../../components/ui/Loader";
@@ -200,8 +201,20 @@ function formatGiftDate(value: string): string {
 
 /**
  * Tarjeta pública de un regalo.
+ *
+ * Antes de la apertura global no muestra información privada.
+ * Después de la apertura global permite revelar cada regalo
+ * individualmente.
  */
-function PublicGiftCard({ gift }: { gift: PublicGift }) {
+function PublicGiftCard({
+  gift,
+  opened,
+  onOpen,
+}: {
+  gift: PublicGift;
+  opened: boolean;
+  onOpen: (giftId: string) => void;
+}) {
   const design = gift.gift_design;
 
   const giftColor = getSafeColor(
@@ -216,18 +229,33 @@ function PublicGiftCard({ gift }: { gift: PublicGift }) {
 
   const shape = getGiftShape(design?.shape);
 
-  const senderName = gift.is_anonymous
-    ? "Alguien especial"
-    : gift.sender_name || "Alguien especial";
+  const canOpen = gift.is_open;
+  const isRevealed = canOpen && opened;
 
   return (
-    <article className="public-tree-gift-card">
-      <div
-        className={`public-tree-gift-visual public-tree-gift-shape-${shape}`}
+    <article
+      className={`public-tree-gift-card ${
+        isRevealed ? "public-tree-gift-card--opened" : ""
+      }`}
+    >
+      <button
+        type="button"
+        className={`public-tree-gift-visual public-tree-gift-shape-${shape} ${
+          isRevealed ? "public-tree-gift-visual--opened" : ""
+        }`}
         style={{
           backgroundColor: giftColor,
           borderColor: giftColor,
         }}
+        disabled={!canOpen || isRevealed}
+        onClick={() => onOpen(gift.id)}
+        aria-label={
+          isRevealed
+            ? "Regalo abierto"
+            : canOpen
+              ? "Abrir regalo"
+              : "Regalo cerrado"
+        }
       >
         <span
           className="public-tree-gift-ribbon"
@@ -236,8 +264,14 @@ function PublicGiftCard({ gift }: { gift: PublicGift }) {
           }}
         />
 
-        <Gift size={27} />
-      </div>
+        {isRevealed ? (
+          <PackageOpen size={27} />
+        ) : canOpen ? (
+          <Gift size={27} />
+        ) : (
+          <LockKeyhole size={25} />
+        )}
+      </button>
 
       <div className="public-tree-gift-card-content">
         {design?.name && (
@@ -246,20 +280,60 @@ function PublicGiftCard({ gift }: { gift: PublicGift }) {
           </span>
         )}
 
-        <p className="public-tree-gift-sender">
-          {gift.is_anonymous ? (
-            <>
-              <Heart size={14} />
-              Regalo anónimo
-            </>
-          ) : (
-            `De: ${senderName}`
-          )}
-        </p>
+        {!canOpen && (
+          <>
+            <p className="public-tree-gift-sender">
+              <LockKeyhole size={14} />
+              Regalo cerrado
+            </p>
 
-        <p className="public-tree-gift-card-message">
-          {gift.message}
-        </p>
+            <p className="public-tree-gift-card-message">
+              Este regalo guarda una sorpresa que se revelará cuando
+              el propietario abra los regalos de este árbol.
+            </p>
+          </>
+        )}
+
+        {canOpen && !isRevealed && (
+          <>
+            <p className="public-tree-gift-sender">
+              <Gift size={14} />
+              Tu sorpresa está lista
+            </p>
+
+            <p className="public-tree-gift-card-message">
+              Alguien preparó un mensaje especial para esta Navidad.
+            </p>
+
+            <button
+              type="button"
+              className="public-tree-gift-open-button"
+              onClick={() => onOpen(gift.id)}
+            >
+              <PackageOpen size={17} />
+              Abrir regalo
+            </button>
+          </>
+        )}
+
+        {isRevealed && gift.is_open && (
+          <>
+            <p className="public-tree-gift-sender">
+              {gift.is_anonymous ? (
+                <>
+                  <Heart size={14} />
+                  Regalo anónimo
+                </>
+              ) : (
+                `De: ${gift.sender_name || "Alguien especial"}`
+              )}
+            </p>
+
+            <p className="public-tree-gift-card-message">
+              {gift.message}
+            </p>
+          </>
+        )}
 
         <span className="public-tree-gift-card-date">
           {formatGiftDate(gift.created_at)}
@@ -279,15 +353,29 @@ function PublicTreePage() {
     fetchTree,
   } = useTree();
 
+  const [openedGiftIds, setOpenedGiftIds] = useState<Set<string>>(
+    () => new Set()
+  );
+
   useEffect(() => {
     if (!slug) {
       return;
     }
 
+    setOpenedGiftIds(new Set());
+
     void fetchTree(slug).catch(() => {
       // El error se muestra desde el estado del hook.
     });
   }, [slug, fetchTree]);
+
+  const handleOpenGift = (giftId: string) => {
+    setOpenedGiftIds((previous) => {
+      const next = new Set(previous);
+      next.add(giftId);
+      return next;
+    });
+  };
 
   if (loading) {
     return (
@@ -339,13 +427,15 @@ function PublicTreePage() {
     Number.isFinite(releaseTimestamp) &&
     releaseTimestamp > Date.now();
 
-  // Los regalos pueden recibirse antes de su apertura.
+  // Los regalos virtuales pueden recibirse antes de su apertura.
   // Los pagos económicos permanecen en desarrollo.
   const giftsEnabled = settings.allow_virtual_gifts;
 
-  const publicGifts: PublicGift[] = giftsOpen
-    ? gifts
-    : [];
+  // Todos los regalos recibidos se muestran, incluso antes
+  // de que el propietario habilite su apertura.
+  const publicGifts: PublicGift[] = gifts;
+
+  const revealedGiftsCount = openedGiftIds.size;
 
   return (
     <main className="public-tree-page">
@@ -380,11 +470,12 @@ function PublicTreePage() {
 
         <section className="public-tree-display">
           <TreeScene
-            name={treeData.name}
-            showName={false}
-            backgroundColor={appearance.backgroundColor}
-            decorations={appearance.decorations}
-          />
+  name={treeData.name}
+  showName={false}
+  backgroundColor={appearance.backgroundColor}
+  decorations={appearance.decorations}
+  gifts={publicGifts}
+/>
         </section>
 
         <section className="public-tree-message">
@@ -408,9 +499,9 @@ function PublicTreePage() {
                 <h2>Los regalos se abrirán pronto</h2>
 
                 <p>
-                  Los regalos podrán abrirse a partir de la fecha
-                  establecida para este árbol, cuando su propietario
-                  los habilite.
+                  Los regalos permanecerán cerrados hasta que llegue
+                  la fecha establecida y el propietario habilite su
+                  apertura.
                 </p>
 
                 <Countdown
@@ -424,63 +515,79 @@ function PublicTreePage() {
 
                 <p>
                   La fecha de apertura ya llegó. El propietario todavía
-                  debe abrir los regalos de este árbol.
+                  debe habilitar la apertura de los regalos.
                 </p>
               </>
             )}
           </section>
         )}
 
-        {giftsOpen && (
-          <section className="public-tree-received-gifts">
-            <div className="public-tree-received-gifts-heading">
-              <span className="public-tree-section-label">
-                MOMENTOS COMPARTIDOS
+        <section className="public-tree-received-gifts">
+          <div className="public-tree-received-gifts-heading">
+            <span className="public-tree-section-label">
+              MOMENTOS COMPARTIDOS
+            </span>
+
+            <h2>
+              {giftsOpen ? (
+                <PackageOpen size={24} />
+              ) : (
+                <Gift size={24} />
+              )}
+              {giftsOpen
+                ? "Los regalos de esta Navidad"
+                : "Regalos bajo el árbol"}
+            </h2>
+
+            <p>
+              {giftsOpen
+                ? "El propietario ha abierto los regalos. Ahora puedes descubrir cada sorpresa individualmente."
+                : "Los regalos recibidos ya forman parte de este árbol. Sus mensajes y remitentes permanecerán protegidos hasta la apertura."}
+            </p>
+          </div>
+
+          {publicGifts.length > 0 ? (
+            <>
+              <span className="public-tree-gifts-count">
+                {publicGifts.length}{" "}
+                {publicGifts.length === 1
+                  ? "regalo recibido"
+                  : "regalos recibidos"}
+                {giftsOpen && revealedGiftsCount > 0 && (
+                  <>
+                    {" · "}
+                    {revealedGiftsCount}{" "}
+                    {revealedGiftsCount === 1
+                      ? "abierto"
+                      : "abiertos"}
+                  </>
+                )}
               </span>
 
-              <h2>
-                <PackageOpen size={24} />
-                Los regalos de esta Navidad
-              </h2>
+              <div className="public-tree-received-gifts-grid">
+                {publicGifts.map((gift) => (
+                  <PublicGiftCard
+                    key={gift.id}
+                    gift={gift}
+                    opened={openedGiftIds.has(gift.id)}
+                    onOpen={handleOpenGift}
+                  />
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="public-tree-no-gifts">
+              <Gift size={35} />
+
+              <h3>Aún no hay regalos para mostrar</h3>
 
               <p>
-                Cada detalle guarda un mensaje y el cariño de alguien
-                que quiso formar parte de esta celebración.
+                Cuando alguien envíe un regalo a este árbol, aparecerá
+                aquí esperando su momento especial.
               </p>
             </div>
-
-            {publicGifts.length > 0 ? (
-              <>
-                <span className="public-tree-gifts-count">
-                  {publicGifts.length}{" "}
-                  {publicGifts.length === 1
-                    ? "regalo recibido"
-                    : "regalos recibidos"}
-                </span>
-
-                <div className="public-tree-received-gifts-grid">
-                  {publicGifts.map((gift) => (
-                    <PublicGiftCard
-                      key={gift.id}
-                      gift={gift}
-                    />
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="public-tree-no-gifts">
-                <Gift size={35} />
-
-                <h3>Aún no hay regalos para mostrar</h3>
-
-                <p>
-                  Este árbol ya está abierto, pero todavía no tiene
-                  regalos disponibles para compartir.
-                </p>
-              </div>
-            )}
-          </section>
-        )}
+          )}
+        </section>
 
         <section className="public-tree-gifts">
           <div className="public-tree-gifts-icon">

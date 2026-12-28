@@ -9103,3 +9103,132 @@ textarea:focus-visible {
     width: 23px;
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* Regalos alrededor de la base del árbol */
+.tree-scene__gifts {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.tree-scene__gift {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 34px;
+  border: 1px solid;
+  border-radius: 5px;
+  color: #fff;
+  box-shadow: 0 4px 8px #172b1d35, inset 0 1px 2px #ffffff55;
+}
+
+.tree-scene__gift--rectangle {
+  width: 46px;
+  height: 29px;
+}
+
+.tree-scene__gift--bag {
+  width: 34px;
+  height: 39px;
+  border-radius: 5px 5px 10px 10px;
+}
+
+.tree-scene__gift--cylinder {
+  width: 39px;
+  height: 27px;
+  border-radius: 50%;
+}
+
+.tree-scene__gift-ribbon {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 7px;
+  background: var(--tree-gift-ribbon);
+  transform: translateX(-50%);
+  box-shadow: 0 0 2px #0002;
+}
+
+.tree-scene__gift--bag .tree-scene__gift-ribbon {
+  width: 5px;
+}
+
+.tree-scene__gift-ribbon::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -8px;
+  width: 18px;
+  height: 8px;
+  border: 2px solid var(--tree-gift-ribbon);
+  border-radius: 50%;
+}
+
+.tree-scene__gift-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.95;
+}
+
+.tree-scene__gift--closed {
+  box-shadow: 0 4px 8px #172b1d35, inset 0 1px 2px #ffffff55;
+}
+
+.tree-scene__gift--ready {
+  box-shadow: 0 4px 10px #172b1d45, inset 0 1px 2px #ffffff66;
+}
+
+@media (max-width: 600px) {
+  .tree-scene__gift {
+    width: 29px;
+    height: 27px;
+  }
+
+  .tree-scene__gift--rectangle {
+    width: 35px;
+    height: 23px;
+  }
+
+  .tree-scene__gift--bag {
+    width: 27px;
+    height: 31px;
+  }
+
+  .tree-scene__gift--cylinder {
+    width: 30px;
+    height: 22px;
+  }
+
+  .tree-scene__gift-icon svg {
+    width: 13px;
+    height: 13px;
+  }
+}
