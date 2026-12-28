@@ -31,6 +31,10 @@ export function useTree(): UseTreeReturn {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // ===================================================
+  // CREAR ÁRBOL
+  // ===================================================
+
   const createNewTree = useCallback(
     async (input: CreateTreeInput): Promise<CreateTreeResponse> => {
       if (creating) {
@@ -47,6 +51,8 @@ export function useTree(): UseTreeReturn {
           success: response.success,
           tree: response.tree,
           settings: response.settings,
+          gifts_opened: false,
+          gifts: [],
         });
 
         return response;
@@ -64,6 +70,10 @@ export function useTree(): UseTreeReturn {
     },
     [creating]
   );
+
+  // ===================================================
+  // CONSULTAR ÁRBOL PÚBLICO
+  // ===================================================
 
   const fetchTree = useCallback(
     async (slug: string): Promise<PublicTreeResponse> => {
@@ -105,6 +115,10 @@ export function useTree(): UseTreeReturn {
     },
     []
   );
+
+  // ===================================================
+  // LIMPIAR ESTADO
+  // ===================================================
 
   const clearTree = useCallback(() => {
     setTree(null);

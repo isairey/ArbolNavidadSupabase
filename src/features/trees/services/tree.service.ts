@@ -163,7 +163,6 @@ export async function getPublicTree(
   }
 
   const response = data as PublicTreeResponse & {
-    success?: boolean;
     message?: string;
     error?: string;
   };
@@ -180,12 +179,24 @@ export async function getPublicTree(
     );
   }
 
+  if (
+    typeof response.gifts_opened !== "boolean" ||
+    !Array.isArray(response.gifts)
+  ) {
+    throw new Error(
+      "El servidor devolvió información incompleta sobre los regalos."
+    );
+  }
+
   // ---------------------------------------------------
   // 4. DEVOLVER DATOS PÚBLICOS
   // ---------------------------------------------------
 
   return {
+    success: response.success,
     tree: response.tree,
     settings: response.settings,
+    gifts_opened: response.gifts_opened,
+    gifts: response.gifts,
   };
 }

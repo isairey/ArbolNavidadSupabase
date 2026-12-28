@@ -100,6 +100,62 @@ export interface TreeSettings {
 }
 
 // =====================================================
+// DISEÑO DE REGALO
+// =====================================================
+
+export interface PublicGiftDesign {
+  name: string;
+  image_url: string | null;
+  color: string | null;
+  ribbon: string | null;
+  shape: string | null;
+  texture: string | null;
+}
+
+// =====================================================
+// REGALOS PÚBLICOS
+// =====================================================
+
+export type GiftType = "virtual" | "money";
+
+/**
+ * Datos comunes disponibles para todos los regalos.
+ */
+export interface PublicGiftBase {
+  id: string;
+  gift_type: GiftType;
+  created_at: string;
+  gift_design: PublicGiftDesign | null;
+}
+
+/**
+ * Regalo recibido que todavía permanece cerrado.
+ * No contiene información del remitente ni mensaje.
+ */
+export interface ClosedPublicGift extends PublicGiftBase {
+  is_open: false;
+}
+
+/**
+ * Regalo disponible para abrir después de la
+ * apertura realizada por el propietario.
+ */
+export interface OpenPublicGift extends PublicGiftBase {
+  is_open: true;
+  sender_name: string | null;
+  is_anonymous: boolean;
+  message: string;
+}
+
+/**
+ * Unión discriminada: TypeScript puede distinguir
+ * los datos disponibles según el estado del regalo.
+ */
+export type PublicGift =
+  | ClosedPublicGift
+  | OpenPublicGift;
+
+// =====================================================
 // ÁRBOL CON CONFIGURACIÓN
 // =====================================================
 
@@ -161,4 +217,6 @@ export interface PublicTreeResponse {
   success?: boolean;
   tree: PublicChristmasTree;
   settings: TreeSettings;
+  gifts_opened: boolean;
+  gifts: PublicGift[];
 }

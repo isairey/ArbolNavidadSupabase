@@ -8,10 +8,30 @@ const corsHeaders = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-application-name",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Max-Age": "86400",
 };
 
 interface PublicTreeRequest {
   slug?: unknown;
+}
+
+interface GiftDesignData {
+  name: string | null;
+  image_url: string | null;
+  color: string | null;
+  ribbon: string | null;
+  shape: string | null;
+  texture: string | null;
+}
+
+interface GiftData {
+  id: string;
+  gift_type: string;
+  sender_name: string | null;
+  is_anonymous: boolean;
+  message: string;
+  created_at: string;
+  gift_design: GiftDesignData | GiftDesignData[] | null;
 }
 
 function jsonResponse(
@@ -37,7 +57,8 @@ Deno.serve(async (request: Request) => {
   // -------------------------------------------------
 
   if (request.method === "OPTIONS") {
-    return new Response("ok", {
+    return new Response(null, {
+      status: 204,
       headers: corsHeaders,
     });
   }
@@ -55,7 +76,6 @@ Deno.serve(async (request: Request) => {
     // -------------------------------------------------
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-
     const serviceRoleKey = Deno.env.get(
       "SUPABASE_SERVICE_ROLE_KEY",
     );
@@ -245,7 +265,76 @@ Deno.serve(async (request: Request) => {
         : null;
 
     // -------------------------------------------------
-    // 9. CONSTRUIR RESPUESTA PÚBLICA
+    // 9. OBTENER REGALOS RECIBIDOS
+    // -------------------------------------------------
+
+    const giftsOpen = Boolean(treeData.gifts_opened_at);
+
+    const { data: giftsData, error: giftsError } =
+      await supabase
+        .from("gifts")
+        .select(`
+          id,
+          gift_type,
+          sender_name,
+          is_anonymous,
+          message,
+          created_at,
+          gift_design:gift_designs (
+            name,
+            image_url,
+            color,
+            ribbon,
+            shape,
+            texture
+          )
+        `)
+        .eq("tree_id", treeData.id)
+        .eq("status", "received")
+        .order("created_at", { ascending: false });
+
+    if (giftsError) {
+      console.error(
+        "Error consultando regalos públicos:",
+        giftsError.code,
+      );
+
+      return jsonResponse(
+        { error: "No fue posible consultar los regalos." },
+        500,
+      );
+    }
+
+    // -------------------------------------------------
+    // 10. CONSTRUIR DATOS PÚBLICOS SEGUROS
+    // -------------------------------------------------
+
+    const gifts = ((giftsData ?? []) as GiftData[]).map(
+      (gift) => {
+        const publicGift: Record<string, unknown> = {
+          id: gift.id,
+          gift_type: gift.gift_type,
+          created_at: gift.created_at,
+          gift_design: gift.gift_design,
+          is_open: giftsOpen,
+        };
+
+        // El contenido privado solo se entrega después
+        // de que el propietario haya abierto los regalos.
+        if (giftsOpen) {
+          publicGift.is_anonymous = gift.is_anonymous;
+          publicGift.sender_name = gift.is_anonymous
+            ? null
+            : gift.sender_name;
+          publicGift.message = gift.message;
+        }
+
+        return publicGift;
+      },
+    );
+
+    // -------------------------------------------------
+    // 11. CONSTRUIR RESPUESTA PÚBLICA
     // -------------------------------------------------
 
     const tree = {
@@ -257,19 +346,20 @@ Deno.serve(async (request: Request) => {
     const settings = {
       ...settingsData,
 
-      // No exponemos instrucciones de pago hasta que
-      // exista una configuración pública intencional.
+      // No exponemos instrucciones privadas de pago.
       payment_instructions: {},
     };
 
     // -------------------------------------------------
-    // 10. RESPONDER
+    // 12. RESPONDER
     // -------------------------------------------------
 
     return jsonResponse({
       success: true,
       tree,
       settings,
+      gifts_opened: giftsOpen,
+      gifts,
     });
   } catch (error) {
     console.error(

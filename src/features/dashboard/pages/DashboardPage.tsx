@@ -28,6 +28,7 @@ export default function DashboardPage() {
   const {
     session,
     isAuthenticated,
+    getOwnerToken,
     logout,
   } = useAuth();
 
@@ -77,6 +78,30 @@ export default function DashboardPage() {
     navigate,
   ]);
 
+  useEffect(() => {
+    if (!slug || !hasValidSession || !tree) return;
+
+    if (tree.tree.slug !== slug) return;
+
+    const ownerToken = getOwnerToken(slug);
+
+    if (!ownerToken) {
+      clearDashboard();
+      navigate("/", { replace: true });
+      return;
+    }
+
+    void refresh(slug, ownerToken);
+  }, [
+    slug,
+    hasValidSession,
+    tree,
+    getOwnerToken,
+    refresh,
+    clearDashboard,
+    navigate,
+  ]);
+
   const publicTreeUrl = useMemo(() => {
     if (!slug) return "";
 
@@ -104,8 +129,17 @@ export default function DashboardPage() {
   const handleRefresh = async () => {
     if (!slug || !hasValidSession) return;
 
-    await fetchTree(slug);
-    await refresh();
+    const ownerToken = getOwnerToken(slug);
+
+    if (!ownerToken) {
+      setError("La sesión del propietario no es válida.");
+      return;
+    }
+
+    await Promise.all([
+      fetchTree(slug),
+      refresh(slug, ownerToken),
+    ]);
   };
 
   const handleLogout = () => {

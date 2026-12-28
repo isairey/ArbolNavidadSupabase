@@ -8903,3 +8903,332 @@ textarea:focus-visible {
     transform: none;
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* =====================================================
+   REGALOS RECIBIDOS - ÁRBOL PÚBLICO
+   ===================================================== */
+
+.public-tree-received-gifts {
+  width: 100%;
+  margin: 56px auto;
+}
+
+.public-tree-received-gifts-heading {
+  max-width: 650px;
+  margin: 0 auto 30px;
+  text-align: center;
+}
+
+.public-tree-received-gifts-heading h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 12px 0;
+  color: #24543A;
+  font-family: Georgia, serif;
+  font-size: clamp(1.7rem, 4vw, 2.3rem);
+}
+
+.public-tree-received-gifts-heading > p {
+  color: #747B70;
+  line-height: 1.7;
+}
+
+.public-tree-gifts-count {
+  display: block;
+  margin-bottom: 18px;
+  color: #747B70;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.public-tree-received-gifts-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 270px), 1fr)
+  );
+  gap: 20px;
+}
+
+.public-tree-gift-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 17px;
+  min-width: 0;
+  padding: 22px;
+  background: #FFFFFF;
+  border: 1px solid #E8E6DC;
+  border-radius: 16px;
+  box-shadow: 0 5px 20px rgba(37, 53, 43, 0.045);
+}
+
+.public-tree-gift-visual {
+  position: relative;
+  display: flex;
+  flex: 0 0 66px;
+  align-items: center;
+  justify-content: center;
+  width: 66px;
+  height: 66px;
+  overflow: hidden;
+  color: #FFFFFF;
+  border: 2px solid;
+  border-radius: 9px;
+}
+
+.public-tree-gift-visual > svg {
+  position: relative;
+  z-index: 1;
+}
+
+.public-tree-gift-shape-rectangle {
+  height: 76px;
+  border-radius: 7px;
+}
+
+.public-tree-gift-shape-bag {
+  border-radius: 12px 12px 20px 20px;
+}
+
+.public-tree-gift-shape-cylinder {
+  border-radius: 50%;
+}
+
+.public-tree-gift-ribbon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 43%;
+  width: 14%;
+  opacity: 0.9;
+}
+
+.public-tree-gift-card-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.public-tree-gift-design {
+  display: block;
+  margin-bottom: 7px;
+  color: #24543A;
+  font-family: Georgia, serif;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.public-tree-gift-sender {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  color: #747B70;
+  font-size: 0.82rem;
+}
+
+.public-tree-gift-card-message {
+  margin: 0;
+  color: #25352B;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.public-tree-gift-card-date {
+  display: block;
+  margin-top: 13px;
+  color: #92978E;
+  font-size: 0.75rem;
+}
+
+.public-tree-no-gifts {
+  padding: 40px 22px;
+  color: #747B70;
+  text-align: center;
+  background: #FFFFFF;
+  border: 1px dashed #D9D9CC;
+  border-radius: 16px;
+}
+
+.public-tree-no-gifts > svg {
+  color: #C6A45B;
+}
+
+.public-tree-no-gifts h3 {
+  margin: 14px 0 8px;
+  color: #24543A;
+  font-family: Georgia, serif;
+  font-size: 1.3rem;
+}
+
+.public-tree-no-gifts p {
+  max-width: 420px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
+@media (max-width: 480px) {
+  .public-tree-gift-card {
+    gap: 13px;
+    padding: 16px;
+  }
+
+  .public-tree-gift-visual {
+    flex-basis: 54px;
+    width: 54px;
+    height: 58px;
+  }
+
+  .public-tree-gift-visual > svg {
+    width: 23px;
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* Regalos alrededor de la base del árbol */
+.tree-scene__gifts {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.tree-scene__gift {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 34px;
+  border: 1px solid;
+  border-radius: 5px;
+  color: #fff;
+  box-shadow: 0 4px 8px #172b1d35, inset 0 1px 2px #ffffff55;
+}
+
+.tree-scene__gift--rectangle {
+  width: 46px;
+  height: 29px;
+}
+
+.tree-scene__gift--bag {
+  width: 34px;
+  height: 39px;
+  border-radius: 5px 5px 10px 10px;
+}
+
+.tree-scene__gift--cylinder {
+  width: 39px;
+  height: 27px;
+  border-radius: 50%;
+}
+
+.tree-scene__gift-ribbon {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 7px;
+  background: var(--tree-gift-ribbon);
+  transform: translateX(-50%);
+  box-shadow: 0 0 2px #0002;
+}
+
+.tree-scene__gift--bag .tree-scene__gift-ribbon {
+  width: 5px;
+}
+
+.tree-scene__gift-ribbon::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -8px;
+  width: 18px;
+  height: 8px;
+  border: 2px solid var(--tree-gift-ribbon);
+  border-radius: 50%;
+}
+
+.tree-scene__gift-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.95;
+}
+
+.tree-scene__gift--closed {
+  box-shadow: 0 4px 8px #172b1d35, inset 0 1px 2px #ffffff55;
+}
+
+.tree-scene__gift--ready {
+  box-shadow: 0 4px 10px #172b1d45, inset 0 1px 2px #ffffff66;
+}
+
+@media (max-width: 600px) {
+  .tree-scene__gift {
+    width: 29px;
+    height: 27px;
+  }
+
+  .tree-scene__gift--rectangle {
+    width: 35px;
+    height: 23px;
+  }
+
+  .tree-scene__gift--bag {
+    width: 27px;
+    height: 31px;
+  }
+
+  .tree-scene__gift--cylinder {
+    width: 30px;
+    height: 22px;
+  }
+
+  .tree-scene__gift-icon svg {
+    width: 13px;
+    height: 13px;
+  }
+}

@@ -7,3 +7,7 @@ verify_jwt = false
 
 [functions.get-public-tree]
 verify_jwt = false
+
+
+[functions.get-owner-gifts]
+verify_jwt = false
