@@ -7,29 +7,9 @@ import type {
   PublicTreeResponse,
 } from "../../../types/tree.types";
 
-const TREE_SELECT = `
-  id,
-  slug,
-  name,
-  description,
-  status,
-  created_at,
-  updated_at
-`;
-
-const SETTINGS_SELECT = `
-  id,
-  tree_id,
-  allow_anonymous,
-  allow_named_gifts,
-  allow_virtual_gifts,
-  allow_money_gifts,
-  gifts_open_at,
-  gifts_opened_at,
-  payment_instructions,
-  created_at,
-  updated_at
-`;
+// =====================================================
+// MANEJO DE ERRORES
+// =====================================================
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -39,19 +19,36 @@ function getErrorMessage(error: unknown): string {
   return "Ocurrió un error al gestionar el árbol.";
 }
 
+// =====================================================
+// CREAR ÁRBOL
+// =====================================================
+
 /**
- * Crea un árbol mediante la Edge Function.
- * El token del propietario solo se devuelve al crearlo.
+ * Crea un árbol mediante la Edge Function create-tree.
+ *
+ * El token privado del propietario se devuelve únicamente
+ * durante la creación y debe guardarse en la sesión.
  */
 export async function createTree(
   input: CreateTreeInput
 ): Promise<CreateTreeResponse> {
+  const ownerName = input.ownerName.trim();
   const name = input.name.trim();
   const description = input.description?.trim() ?? "";
 
+  // ---------------------------------------------------
+  // 1. VALIDACIONES
+  // ---------------------------------------------------
+
+  if (ownerName.length < 1 || ownerName.length > 100) {
+    throw new Error(
+      "El nombre del propietario debe tener entre 1 y 100 caracteres."
+    );
+  }
+
   if (name.length < 3 || name.length > 60) {
     throw new Error(
-      "El nombre debe tener entre 3 y 60 caracteres."
+      "El nombre del árbol debe tener entre 3 y 60 caracteres."
     );
   }
 
@@ -61,12 +58,18 @@ export async function createTree(
     );
   }
 
+  // ---------------------------------------------------
+  // 2. INVOCAR EDGE FUNCTION
+  // ---------------------------------------------------
+
   const { data, error } = await supabase.functions.invoke(
     "create-tree",
     {
       body: {
+        ownerName,
         name,
         description: description || null,
+        customizations: input.customizations ?? {},
       },
     }
   );
@@ -75,7 +78,11 @@ export async function createTree(
     throw new Error(getErrorMessage(error));
   }
 
-  if (!data || typeof data !== "object") {
+  // ---------------------------------------------------
+  // 3. VALIDAR RESPUESTA
+  // ---------------------------------------------------
+
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error(
       "El servidor devolvió una respuesta no válida."
     );
@@ -84,63 +91,101 @@ export async function createTree(
   const response = data as CreateTreeResponse;
 
   if (
-    !response.success ||
+    response.success !== true ||
     !response.tree ||
+    !response.settings ||
     !response.ownerToken
   ) {
     throw new Error(
-      "No fue posible crear el árbol. Verifica la respuesta del servidor."
+      response.message ||
+        "No fue posible crear el árbol. Verifica la respuesta del servidor."
     );
   }
 
   return response;
 }
 
+// =====================================================
+// OBTENER ÁRBOL PÚBLICO
+// =====================================================
+
 /**
- * Obtiene un árbol público por su identificador.
+ * Obtiene un árbol público mediante la Edge Function
+ * get-public-tree.
+ *
+ * No consulta directamente las tablas de Supabase desde
+ * el navegador, respetando las políticas RLS.
  */
 export async function getPublicTree(
   slug: string
 ): Promise<PublicTreeResponse> {
   const normalizedSlug = slug.trim().toLowerCase();
 
-  if (!normalizedSlug) {
-    throw new Error("Debes proporcionar el identificador del árbol.");
-  }
+  // ---------------------------------------------------
+  // 1. VALIDAR IDENTIFICADOR
+  // ---------------------------------------------------
 
-  const { data: tree, error: treeError } = await supabase
-    .from("trees")
-    .select(TREE_SELECT)
-    .eq("slug", normalizedSlug)
-    .eq("status", "active")
-    .maybeSingle();
-
-  if (treeError) {
-    throw new Error(getErrorMessage(treeError));
-  }
-
-  if (!tree) {
-    throw new Error("El árbol no existe o no está disponible.");
-  }
-
-  const { data: settings, error: settingsError } = await supabase
-    .from("tree_settings")
-    .select(SETTINGS_SELECT)
-    .eq("tree_id", tree.id)
-    .maybeSingle();
-
-  if (settingsError) {
-    throw new Error(getErrorMessage(settingsError));
-  }
-
-  if (!settings) {
+  if (
+    !normalizedSlug ||
+    normalizedSlug.length > 80 ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalizedSlug)
+  ) {
     throw new Error(
-      "No fue posible encontrar la configuración del árbol."
+      "El identificador del árbol no es válido."
     );
   }
 
+  // ---------------------------------------------------
+  // 2. INVOCAR EDGE FUNCTION
+  // ---------------------------------------------------
+
+  const { data, error } = await supabase.functions.invoke(
+    "get-public-tree",
+    {
+      body: {
+        slug: normalizedSlug,
+      },
+    }
+  );
+
+  if (error) {
+    throw new Error(getErrorMessage(error));
+  }
+
+  // ---------------------------------------------------
+  // 3. VALIDAR RESPUESTA
+  // ---------------------------------------------------
+
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error(
+      "El servidor devolvió una respuesta no válida."
+    );
+  }
+
+  const response = data as PublicTreeResponse & {
+    success?: boolean;
+    message?: string;
+    error?: string;
+  };
+
+  if (
+    response.success !== true ||
+    !response.tree ||
+    !response.settings
+  ) {
+    throw new Error(
+      response.error ||
+        response.message ||
+        "El árbol no existe o no está disponible."
+    );
+  }
+
+  // ---------------------------------------------------
+  // 4. DEVOLVER DATOS PÚBLICOS
+  // ---------------------------------------------------
+
   return {
-    tree,
-    settings,
-  } as PublicTreeResponse;
+    tree: response.tree,
+    settings: response.settings,
+  };
 }

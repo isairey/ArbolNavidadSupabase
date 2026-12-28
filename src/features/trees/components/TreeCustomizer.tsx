@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Palette, RotateCcw } from "lucide-react";
 
 import TreePreview from "./TreePreview";
@@ -15,6 +15,8 @@ interface TreeCustomizerProps {
     backgroundColor: string;
   }) => void;
 }
+
+const MAX_DECORATIONS = 30;
 
 const backgroundOptions = [
   { name: "Marfil", color: "#F8F6EF" },
@@ -53,14 +55,24 @@ function TreeCustomizer({
   onChange,
 }: TreeCustomizerProps) {
   const [name, setName] = useState(initialName);
+
   const [decorations, setDecorations] =
     useState<TreeDecoration[]>(initialDecorations);
+
   const [backgroundColor, setBackgroundColor] =
     useState(initialBackgroundColor);
+
   const [selectedType, setSelectedType] =
     useState<TreeDecoration["type"]>("ornament");
+
   const [selectedColor, setSelectedColor] =
     useState(decorationColors[0]);
+
+  useEffect(() => {
+    setName(initialName);
+    setDecorations(initialDecorations);
+    setBackgroundColor(initialBackgroundColor);
+  }, [initialName, initialDecorations, initialBackgroundColor]);
 
   function notifyChange(
     nextName: string,
@@ -85,6 +97,10 @@ function TreeCustomizer({
   }
 
   function addDecoration() {
+    if (decorations.length >= MAX_DECORATIONS) {
+      return;
+    }
+
     const decoration: TreeDecoration = {
       id: crypto.randomUUID(),
       type: selectedType,
@@ -99,6 +115,7 @@ function TreeCustomizer({
     const nextDecorations = [...decorations, decoration];
 
     setDecorations(nextDecorations);
+
     notifyChange(name, nextDecorations, backgroundColor);
   }
 
@@ -108,11 +125,13 @@ function TreeCustomizer({
     );
 
     setDecorations(nextDecorations);
+
     notifyChange(name, nextDecorations, backgroundColor);
   }
 
   function resetDecorations() {
     setDecorations([]);
+
     notifyChange(name, [], backgroundColor);
   }
 
@@ -140,7 +159,9 @@ function TreeCustomizer({
             id="tree-customizer-name"
             type="text"
             value={name}
-            onChange={(event) => handleNameChange(event.target.value)}
+            onChange={(event) =>
+              handleNameChange(event.target.value)
+            }
             maxLength={60}
             placeholder="Ej. Navidad en familia"
           />
@@ -162,10 +183,14 @@ function TreeCustomizer({
                 key={option.color}
                 type="button"
                 className={`tree-customizer__background ${
-                  backgroundColor === option.color ? "is-selected" : ""
+                  backgroundColor === option.color
+                    ? "is-selected"
+                    : ""
                 }`}
                 style={{ backgroundColor: option.color }}
-                onClick={() => handleBackgroundChange(option.color)}
+                onClick={() =>
+                  handleBackgroundChange(option.color)
+                }
                 aria-label={`Fondo ${option.name}`}
                 aria-pressed={backgroundColor === option.color}
                 title={option.name}
@@ -183,7 +208,9 @@ function TreeCustomizer({
                 key={item.type}
                 type="button"
                 className={`tree-customizer__decoration-type ${
-                  selectedType === item.type ? "is-selected" : ""
+                  selectedType === item.type
+                    ? "is-selected"
+                    : ""
                 }`}
                 onClick={() => setSelectedType(item.type)}
                 aria-pressed={selectedType === item.type}
@@ -219,8 +246,11 @@ function TreeCustomizer({
           type="button"
           className="tree-customizer__add"
           onClick={addDecoration}
+          disabled={decorations.length >= MAX_DECORATIONS}
         >
-          + Agregar decoración
+          {decorations.length >= MAX_DECORATIONS
+            ? "Límite de decoraciones alcanzado"
+            : "+ Agregar decoración"}
         </button>
 
         <div className="tree-customizer__decoration-list">
@@ -248,7 +278,9 @@ function TreeCustomizer({
                 <li key={decoration.id}>
                   <span
                     className="tree-customizer__decoration-indicator"
-                    style={{ backgroundColor: decoration.color }}
+                    style={{
+                      backgroundColor: decoration.color,
+                    }}
                   />
 
                   <span>
@@ -259,7 +291,9 @@ function TreeCustomizer({
 
                   <button
                     type="button"
-                    onClick={() => removeDecoration(decoration.id)}
+                    onClick={() =>
+                      removeDecoration(decoration.id)
+                    }
                     aria-label="Eliminar decoración"
                   >
                     ×

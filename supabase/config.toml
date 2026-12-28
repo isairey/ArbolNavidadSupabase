@@ -1,0 +1,8 @@
+[functions.create-tree]
+verify_jwt = false
+
+
+
+
+[functions.get-public-tree]
+verify_jwt = false

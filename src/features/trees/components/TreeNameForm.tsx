@@ -3,9 +3,11 @@ import { useState, type FormEvent } from "react";
 import { TreePine } from "lucide-react";
 
 interface TreeNameFormProps {
+  initialOwnerName?: string;
   initialName?: string;
   initialDescription?: string;
   onSubmit: (data: {
+    ownerName: string;
     name: string;
     description: string;
   }) => void;
@@ -14,12 +16,14 @@ interface TreeNameFormProps {
 }
 
 function TreeNameForm({
+  initialOwnerName = "",
   initialName = "",
   initialDescription = "",
   onSubmit,
   onBack,
   loading = false,
 }: TreeNameFormProps) {
+  const [ownerName, setOwnerName] = useState(initialOwnerName);
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [error, setError] = useState("");
@@ -27,8 +31,19 @@ function TreeNameForm({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    const trimmedOwnerName = ownerName.trim();
     const trimmedName = name.trim();
     const trimmedDescription = description.trim();
+
+    if (!trimmedOwnerName) {
+      setError("Escribe el nombre del propietario.");
+      return;
+    }
+
+    if (trimmedOwnerName.length > 100) {
+      setError("El nombre del propietario no puede superar los 100 caracteres.");
+      return;
+    }
 
     if (!trimmedName) {
       setError("Escribe un nombre para tu árbol.");
@@ -53,6 +68,7 @@ function TreeNameForm({
     setError("");
 
     onSubmit({
+      ownerName: trimmedOwnerName,
       name: trimmedName,
       description: trimmedDescription,
     });
@@ -69,12 +85,37 @@ function TreeNameForm({
           TU ESPACIO NAVIDEÑO
         </span>
 
-        <h2>¿Cómo se llamará tu árbol?</h2>
+        <h2>Comencemos con tu árbol</h2>
 
         <p>
-          Elige un nombre especial para que tus familiares y amigos
-          puedan reconocerlo.
+          Cuéntanos quién lo crea y cómo quieres llamar a tu
+          espacio navideño.
         </p>
+      </div>
+
+      <div className="tree-name-form__field">
+        <label htmlFor="tree-owner-name">
+          Nombre del propietario <span aria-hidden="true">*</span>
+        </label>
+
+        <input
+          id="tree-owner-name"
+          type="text"
+          value={ownerName}
+          onChange={(event) => {
+            setOwnerName(event.target.value);
+            setError("");
+          }}
+          placeholder="Ej. Isaí Reyes"
+          maxLength={100}
+          required
+          disabled={loading}
+          autoComplete="name"
+        />
+
+        <span className="tree-name-form__counter">
+          {ownerName.length}/100 caracteres
+        </span>
       </div>
 
       <div className="tree-name-form__field">

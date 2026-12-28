@@ -1,20 +1,30 @@
 
 /// <reference types="deno" />
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-application-name",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 const RELEASE_DATE = "2027-12-25T00:00:00-06:00";
+const MAX_CUSTOMIZATIONS_SIZE = 10_000;
 
 interface CreateTreeRequest {
   ownerName?: unknown;
+  name?: unknown;
+  description?: unknown;
   slug?: unknown;
+  customizations?: unknown;
+}
+
+interface TreeCustomizations {
+  name: string;
+  description: string | null;
+  appearance: Record<string, unknown>;
 }
 
 function jsonResponse(
@@ -43,8 +53,6 @@ function generateOwnerToken(): string {
     .map((byte) => String.fromCharCode(byte))
     .join("");
 
-  // Base64 URL-safe sin padding.
-  // 32 bytes producen exactamente 43 caracteres.
   return btoa(binary)
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
@@ -85,12 +93,47 @@ function normalizeSlug(value: string): string {
 }
 
 // =====================================================
+// VALIDAR CUSTOMIZATIONS
+// =====================================================
+
+function normalizeCustomizations(
+  value: unknown,
+): Record<string, unknown> {
+  if (value === undefined || value === null) {
+    return {};
+  }
+
+  if (
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    throw new Error(
+      "La personalización del árbol no tiene un formato válido.",
+    );
+  }
+
+  const serialized = JSON.stringify(value);
+
+  if (
+    !serialized ||
+    new TextEncoder().encode(serialized).length >
+      MAX_CUSTOMIZATIONS_SIZE
+  ) {
+    throw new Error(
+      "La personalización del árbol supera el tamaño permitido.",
+    );
+  }
+
+  return value as Record<string, unknown>;
+}
+
+// =====================================================
 // EDGE FUNCTION
 // =====================================================
 
 Deno.serve(async (request: Request) => {
   // -------------------------------------------------
-  // 1. MÉTODO HTTP
+  // 1. MÉTODO HTTP Y CORS
   // -------------------------------------------------
 
   if (request.method === "OPTIONS") {
@@ -143,7 +186,10 @@ Deno.serve(async (request: Request) => {
         Array.isArray(parsed)
       ) {
         return jsonResponse(
-          { error: "La solicitud no tiene un formato válido." },
+          {
+            error:
+              "La solicitud no tiene un formato válido.",
+          },
           400,
         );
       }
@@ -151,7 +197,10 @@ Deno.serve(async (request: Request) => {
       body = parsed as CreateTreeRequest;
     } catch {
       return jsonResponse(
-        { error: "El cuerpo de la solicitud debe ser JSON válido." },
+        {
+          error:
+            "El cuerpo de la solicitud debe ser JSON válido.",
+        },
         400,
       );
     }
@@ -165,54 +214,115 @@ Deno.serve(async (request: Request) => {
         ? body.ownerName.trim()
         : "";
 
-    const requestedSlug =
-      typeof body.slug === "string"
-        ? body.slug
-        : ownerName;
+    const name =
+      typeof body.name === "string"
+        ? body.name.trim()
+        : "";
+
+    const description =
+      typeof body.description === "string"
+        ? body.description.trim()
+        : "";
 
     // -------------------------------------------------
-    // 5. VALIDAR NOMBRE
+    // 5. VALIDAR NOMBRE DEL PROPIETARIO
     // -------------------------------------------------
 
     if (
-      !ownerName ||
+      ownerName.length < 1 ||
       ownerName.length > 100
     ) {
       return jsonResponse(
         {
           error:
-            "El nombre debe tener entre 1 y 100 caracteres.",
+            "El nombre del propietario debe tener entre 1 y 100 caracteres.",
         },
         400,
       );
     }
 
     // -------------------------------------------------
-    // 6. VALIDAR SLUG
+    // 6. VALIDAR NOMBRE DEL ÁRBOL
     // -------------------------------------------------
 
-    if (typeof requestedSlug !== "string") {
+    if (name.length < 3 || name.length > 60) {
       return jsonResponse(
-        { error: "El identificador del árbol no es válido." },
+        {
+          error:
+            "El nombre del árbol debe tener entre 3 y 60 caracteres.",
+        },
         400,
       );
     }
+
+    // -------------------------------------------------
+    // 7. VALIDAR DESCRIPCIÓN
+    // -------------------------------------------------
+
+    if (description.length > 180) {
+      return jsonResponse(
+        {
+          error:
+            "La descripción no puede superar los 180 caracteres.",
+        },
+        400,
+      );
+    }
+
+    // -------------------------------------------------
+    // 8. GENERAR Y VALIDAR SLUG
+    // -------------------------------------------------
+
+    const requestedSlug =
+      typeof body.slug === "string"
+        ? body.slug
+        : name;
 
     const slug = normalizeSlug(requestedSlug);
 
     if (
       !slug ||
-      slug.length > 80 ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
     ) {
       return jsonResponse(
-        { error: "El identificador del árbol no es válido." },
+        {
+          error:
+            "El identificador del árbol no es válido.",
+        },
         400,
       );
     }
 
     // -------------------------------------------------
-    // 7. CONEXIÓN SEGURA CON SUPABASE
+    // 9. VALIDAR PERSONALIZACIÓN
+    // -------------------------------------------------
+
+    let appearance: Record<string, unknown>;
+
+    try {
+      appearance = normalizeCustomizations(
+        body.customizations,
+      );
+    } catch (error) {
+      return jsonResponse(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "La personalización no es válida.",
+        },
+        400,
+      );
+    }
+
+    const customizations: TreeCustomizations = {
+      name,
+      description: description || null,
+      appearance,
+    };
+
+    // -------------------------------------------------
+    // 10. CONEXIÓN SEGURA CON SUPABASE
     // -------------------------------------------------
 
     const supabase = createClient(
@@ -227,7 +337,7 @@ Deno.serve(async (request: Request) => {
     );
 
     // -------------------------------------------------
-    // 8. GENERAR CREDENCIALES PRIVADAS
+    // 11. GENERAR CREDENCIALES PRIVADAS
     // -------------------------------------------------
 
     const ownerToken = generateOwnerToken();
@@ -235,34 +345,33 @@ Deno.serve(async (request: Request) => {
     const ownerTokenHash = await hashToken(ownerToken);
 
     // -------------------------------------------------
-    // 9. CREAR ÁRBOL
+    // 12. CREAR ÁRBOL
     // -------------------------------------------------
 
-    const { data: tree, error } = await supabase
-      .from("trees")
-      .insert({
-        slug,
-        owner_name: ownerName,
-        owner_token_hash: ownerTokenHash,
-        status: "active",
-        release_at: RELEASE_DATE,
-      })
-      .select(`
-        id,
-        slug,
-        owner_name,
-        status,
-        release_at,
-        created_at
-      `)
-      .single();
+    const { data: createdTree, error: treeError } =
+      await supabase
+        .from("trees")
+        .insert({
+          slug,
+          owner_name: ownerName,
+          owner_token_hash: ownerTokenHash,
+          status: "active",
+          release_at: RELEASE_DATE,
+        })
+        .select(`
+          id,
+          slug,
+          owner_name,
+          status,
+          release_at,
+          gifts_opened_at,
+          created_at,
+          updated_at
+        `)
+        .single();
 
-    // -------------------------------------------------
-    // 10. MANEJAR ERRORES DE BASE DE DATOS
-    // -------------------------------------------------
-
-    if (error) {
-      if (error.code === "23505") {
+    if (treeError || !createdTree) {
+      if (treeError?.code === "23505") {
         return jsonResponse(
           {
             error:
@@ -275,17 +384,122 @@ Deno.serve(async (request: Request) => {
 
       console.error(
         "Error creando árbol:",
-        error.code,
+        treeError?.code ?? "UNKNOWN",
       );
 
       return jsonResponse(
-        { error: "No fue posible crear el árbol." },
+        {
+          error: "No fue posible crear el árbol.",
+        },
         500,
       );
     }
 
     // -------------------------------------------------
-    // 11. RESPUESTA
+    // 13. GUARDAR PERSONALIZACIÓN
+    // -------------------------------------------------
+    // La migración 001 crea tree_settings automáticamente
+    // mediante un trigger después de insertar el árbol.
+
+    const { error: settingsUpdateError } = await supabase
+      .from("tree_settings")
+      .update({
+        customizations,
+      })
+      .eq("tree_id", createdTree.id);
+
+    if (settingsUpdateError) {
+      console.error(
+        "Error guardando configuración:",
+        settingsUpdateError.code,
+      );
+
+      // Evita conservar un árbol creado parcialmente.
+      // La eliminación en cascada elimina sus settings.
+      const { error: rollbackError } = await supabase
+        .from("trees")
+        .delete()
+        .eq("id", createdTree.id);
+
+      if (rollbackError) {
+        console.error(
+          "Error revirtiendo creación:",
+          rollbackError.code,
+        );
+      }
+
+      return jsonResponse(
+        {
+          error:
+            "No fue posible guardar la configuración del árbol.",
+        },
+        500,
+      );
+    }
+
+    // -------------------------------------------------
+    // 14. OBTENER CONFIGURACIÓN COMPLETA
+    // -------------------------------------------------
+
+    const { data: settings, error: settingsError } =
+      await supabase
+        .from("tree_settings")
+        .select(`
+          tree_id,
+          theme,
+          allow_anonymous,
+          allow_named_gifts,
+          allow_virtual_gifts,
+          allow_money_gifts,
+          customizations,
+          payment_instructions,
+          created_at,
+          updated_at
+        `)
+        .eq("tree_id", createdTree.id)
+        .single();
+
+    if (settingsError || !settings) {
+      console.error(
+        "Error obteniendo configuración:",
+        settingsError?.code ?? "SETTINGS_NOT_FOUND",
+      );
+
+      const { error: rollbackError } = await supabase
+        .from("trees")
+        .delete()
+        .eq("id", createdTree.id);
+
+      if (rollbackError) {
+        console.error(
+          "Error revirtiendo creación:",
+          rollbackError.code,
+        );
+      }
+
+      return jsonResponse(
+        {
+          error:
+            "No fue posible recuperar la configuración del árbol.",
+        },
+        500,
+      );
+    }
+
+    // -------------------------------------------------
+    // 15. CONSTRUIR RESPUESTA
+    // -------------------------------------------------
+    // name y description viven en customizations,
+    // no son columnas de la tabla trees.
+
+    const tree = {
+      ...createdTree,
+      name,
+      description: description || null,
+    };
+
+    // -------------------------------------------------
+    // 16. RESPUESTA
     // -------------------------------------------------
 
     return jsonResponse(
@@ -293,9 +507,10 @@ Deno.serve(async (request: Request) => {
         success: true,
         message: "Árbol creado correctamente.",
         tree,
+        settings,
 
         // El token original se entrega una sola vez.
-        // Nunca se almacena en la base de datos.
+        // En la base de datos solo se guarda su hash.
         ownerToken,
       },
       201,
@@ -309,7 +524,9 @@ Deno.serve(async (request: Request) => {
     );
 
     return jsonResponse(
-      { error: "Ocurrió un error inesperado." },
+      {
+        error: "Ocurrió un error inesperado.",
+      },
       500,
     );
   }

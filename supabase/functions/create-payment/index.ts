@@ -4,6 +4,7 @@ import {
   createClient,
   type SupabaseClient,
 } from "@supabase/supabase-js";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
