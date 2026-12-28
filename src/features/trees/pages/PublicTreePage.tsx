@@ -6,6 +6,7 @@ import {
   Heart,
   TreePine,
   Snowflake,
+  PackageOpen,
 } from "lucide-react";
 
 import Loader from "../../../components/ui/Loader";
@@ -13,7 +14,10 @@ import Countdown from "../../../components/shared/Countdown";
 import TreeScene from "../components/TreeScene";
 import { useTree } from "../hooks/useTree";
 
-import type { TreeDecoration } from "../../../types/tree.types";
+import type {
+  TreeDecoration,
+  PublicGift,
+} from "../../../types/tree.types";
 
 interface TreeAppearance {
   backgroundColor?: string;
@@ -27,6 +31,13 @@ const DECORATION_TYPES = [
   "bell",
   "candy",
   "heart",
+] as const;
+
+const GIFT_SHAPES = [
+  "square",
+  "rectangle",
+  "bag",
+  "cylinder",
 ] as const;
 
 /**
@@ -137,6 +148,127 @@ function getTreeAppearance(customizations: unknown): TreeAppearance {
   };
 }
 
+/**
+ * Valida colores provenientes de la base de datos.
+ */
+function getSafeColor(
+  color: string | null | undefined,
+  fallback: string
+): string {
+  if (
+    typeof color === "string" &&
+    /^#[0-9A-Fa-f]{6}$/.test(color)
+  ) {
+    return color;
+  }
+
+  return fallback;
+}
+
+/**
+ * Convierte el diseño guardado en una clase visual permitida.
+ */
+function getGiftShape(shape: string | null | undefined): string {
+  if (
+    typeof shape === "string" &&
+    GIFT_SHAPES.includes(
+      shape as (typeof GIFT_SHAPES)[number]
+    )
+  ) {
+    return shape;
+  }
+
+  return "square";
+}
+
+/**
+ * Formatea la fecha del regalo.
+ */
+function formatGiftDate(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return new Intl.DateTimeFormat("es-MX", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+/**
+ * Tarjeta pública de un regalo.
+ */
+function PublicGiftCard({ gift }: { gift: PublicGift }) {
+  const design = gift.gift_design;
+
+  const giftColor = getSafeColor(
+    design?.color,
+    "#B94B45"
+  );
+
+  const ribbonColor = getSafeColor(
+    design?.ribbon,
+    "#D6B875"
+  );
+
+  const shape = getGiftShape(design?.shape);
+
+  const senderName = gift.is_anonymous
+    ? "Alguien especial"
+    : gift.sender_name || "Alguien especial";
+
+  return (
+    <article className="public-tree-gift-card">
+      <div
+        className={`public-tree-gift-visual public-tree-gift-shape-${shape}`}
+        style={{
+          backgroundColor: giftColor,
+          borderColor: giftColor,
+        }}
+      >
+        <span
+          className="public-tree-gift-ribbon"
+          style={{
+            backgroundColor: ribbonColor,
+          }}
+        />
+
+        <Gift size={27} />
+      </div>
+
+      <div className="public-tree-gift-card-content">
+        {design?.name && (
+          <span className="public-tree-gift-design">
+            {design.name}
+          </span>
+        )}
+
+        <p className="public-tree-gift-sender">
+          {gift.is_anonymous ? (
+            <>
+              <Heart size={14} />
+              Regalo anónimo
+            </>
+          ) : (
+            `De: ${senderName}`
+          )}
+        </p>
+
+        <p className="public-tree-gift-card-message">
+          {gift.message}
+        </p>
+
+        <span className="public-tree-gift-card-date">
+          {formatGiftDate(gift.created_at)}
+        </span>
+      </div>
+    </article>
+  );
+}
+
 function PublicTreePage() {
   const { slug } = useParams<{ slug: string }>();
 
@@ -189,7 +321,11 @@ function PublicTreePage() {
     );
   }
 
-  const { tree: treeData, settings } = tree;
+  const {
+    tree: treeData,
+    settings,
+    gifts,
+  } = tree;
 
   const appearance = getTreeAppearance(settings.customizations);
 
@@ -203,9 +339,13 @@ function PublicTreePage() {
     Number.isFinite(releaseTimestamp) &&
     releaseTimestamp > Date.now();
 
-  // Los regalos virtuales están disponibles.
+  // Los regalos pueden recibirse antes de su apertura.
   // Los pagos económicos permanecen en desarrollo.
   const giftsEnabled = settings.allow_virtual_gifts;
+
+  const publicGifts: PublicGift[] = giftsOpen
+    ? gifts
+    : [];
 
   return (
     <main className="public-tree-page">
@@ -228,8 +368,8 @@ function PublicTreePage() {
           </span>
 
           <h1>
-            ¡Bienvenido al árbol de
-            <span> {treeData.name}!</span>
+            ¡Bienvenido al árbol
+            <span> de {treeData.name}!</span>
           </h1>
 
           <p>
@@ -287,6 +427,57 @@ function PublicTreePage() {
                   debe abrir los regalos de este árbol.
                 </p>
               </>
+            )}
+          </section>
+        )}
+
+        {giftsOpen && (
+          <section className="public-tree-received-gifts">
+            <div className="public-tree-received-gifts-heading">
+              <span className="public-tree-section-label">
+                MOMENTOS COMPARTIDOS
+              </span>
+
+              <h2>
+                <PackageOpen size={24} />
+                Los regalos de esta Navidad
+              </h2>
+
+              <p>
+                Cada detalle guarda un mensaje y el cariño de alguien
+                que quiso formar parte de esta celebración.
+              </p>
+            </div>
+
+            {publicGifts.length > 0 ? (
+              <>
+                <span className="public-tree-gifts-count">
+                  {publicGifts.length}{" "}
+                  {publicGifts.length === 1
+                    ? "regalo recibido"
+                    : "regalos recibidos"}
+                </span>
+
+                <div className="public-tree-received-gifts-grid">
+                  {publicGifts.map((gift) => (
+                    <PublicGiftCard
+                      key={gift.id}
+                      gift={gift}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="public-tree-no-gifts">
+                <Gift size={35} />
+
+                <h3>Aún no hay regalos para mostrar</h3>
+
+                <p>
+                  Este árbol ya está abierto, pero todavía no tiene
+                  regalos disponibles para compartir.
+                </p>
+              </div>
             )}
           </section>
         )}

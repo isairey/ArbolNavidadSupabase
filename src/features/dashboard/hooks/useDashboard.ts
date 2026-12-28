@@ -1,8 +1,9 @@
 
 import { useCallback, useMemo, useState } from "react";
 import type { Gift } from "../../../types/gift.types";
+import { getOwnerGifts } from "../services/owner-gift.service";
 
-export interface DashboardStatistics {
+interface DashboardStatistics {
   totalGifts: number;
   virtualGifts: number;
   moneyGifts: number;
@@ -16,23 +17,13 @@ interface UseDashboardReturn {
   statistics: DashboardStatistics;
   isLoading: boolean;
   error: string | null;
-  setGifts: (gifts: Gift[]) => void;
-  refresh: () => Promise<void>;
+  refresh: (slug: string, ownerToken: string) => Promise<void>;
   clearDashboard: () => void;
-  setError: (message: string | null) => void;
+  setError: (error: string | null) => void;
 }
 
-const INITIAL_STATISTICS: DashboardStatistics = {
-  totalGifts: 0,
-  virtualGifts: 0,
-  moneyGifts: 0,
-  anonymousGifts: 0,
-  identifiedGifts: 0,
-  totalVisitors: 0,
-};
-
 export function useDashboard(): UseDashboardReturn {
-  const [gifts, setGiftsState] = useState<Gift[]>([]);
+  const [gifts, setGifts] = useState<Gift[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,28 +53,40 @@ export function useDashboard(): UseDashboardReturn {
         (gift) => !gift.is_anonymous
       ).length,
 
-      // Se actualizará cuando exista un servicio real
-      // de analítica de visitas.
+      // Todavía no existe un sistema de analíticas de visitas.
       totalVisitors: 0,
     };
   }, [gifts]);
 
-  const setGifts = useCallback((newGifts: Gift[]) => {
-    setGiftsState(newGifts);
-    setError(null);
-  }, []);
+  const refresh = useCallback(
+    async (slug: string, ownerToken: string) => {
+      setIsLoading(true);
+      setError(null);
 
-  const refresh = useCallback(async () => {
-    setIsLoading(false);
-    setError(
-      "La consulta de regalos del propietario todavía no está disponible."
-    );
-  }, []);
+      try {
+        const receivedGifts = await getOwnerGifts({
+          slug,
+          ownerToken,
+        });
+
+        setGifts(receivedGifts);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "No fue posible cargar los regalos."
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    []
+  );
 
   const clearDashboard = useCallback(() => {
-    setGiftsState([]);
-    setIsLoading(false);
+    setGifts([]);
     setError(null);
+    setIsLoading(false);
   }, []);
 
   return {
@@ -91,7 +94,6 @@ export function useDashboard(): UseDashboardReturn {
     statistics,
     isLoading,
     error,
-    setGifts,
     refresh,
     clearDashboard,
     setError,

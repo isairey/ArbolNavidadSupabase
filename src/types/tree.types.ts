@@ -100,6 +100,35 @@ export interface TreeSettings {
 }
 
 // =====================================================
+// DISEÑO DE REGALO
+// =====================================================
+
+export interface PublicGiftDesign {
+  name: string;
+  image_url: string | null;
+  color: string | null;
+  ribbon: string | null;
+  shape: string | null;
+  texture: string | null;
+}
+
+// =====================================================
+// REGALOS PÚBLICOS
+// =====================================================
+
+export type GiftType = "virtual" | "money";
+
+export interface PublicGift {
+  id: string;
+  gift_type: GiftType;
+  sender_name: string | null;
+  is_anonymous: boolean;
+  message: string;
+  created_at: string;
+  gift_design: PublicGiftDesign | null;
+}
+
+// =====================================================
 // ÁRBOL CON CONFIGURACIÓN
 // =====================================================
 
@@ -161,4 +190,6 @@ export interface PublicTreeResponse {
   success?: boolean;
   tree: PublicChristmasTree;
   settings: TreeSettings;
+  gifts_opened: boolean;
+  gifts: PublicGift[];
 }

@@ -7,6 +7,7 @@ import {
   Clock,
   CheckCircle2,
   Wallet,
+  Package,
 } from "lucide-react";
 
 import type { Gift as GiftType } from "../../../types/gift.types";
@@ -82,7 +83,9 @@ function GiftList({
   }
 
   const visibleGifts = gifts.filter(
-    (gift) => gift.status !== "hidden" && gift.status !== "removed"
+    (gift) =>
+      gift.status !== "hidden" &&
+      gift.status !== "removed"
   );
 
   if (visibleGifts.length === 0) {
@@ -111,19 +114,28 @@ function GiftList({
           ] ?? statusConfig.pending;
 
         const StatusIcon = status.icon;
-
         const isMoneyGift = gift.gift_type === "money";
 
         const senderName = gift.is_anonymous
           ? "Alguien especial"
           : gift.sender_name || "Invitado";
 
+        const design = gift.gift_design;
+
         return (
           <article
             key={gift.id}
             className="gift-list__item"
           >
-            <div className="gift-list__item-icon">
+            <div
+              className="gift-list__item-icon"
+              style={
+                design?.color
+                  ? { backgroundColor: design.color }
+                  : undefined
+              }
+              title={design?.name || "Regalo"}
+            >
               {isMoneyGift ? (
                 <Wallet size={23} />
               ) : (
@@ -162,6 +174,16 @@ function GiftList({
                   ? "Regalo económico"
                   : "Regalo virtual"}
               </span>
+
+              {design && (
+                <div className="gift-list__design">
+                  <Package size={14} />
+
+                  <span>
+                    {design.name}
+                  </span>
+                </div>
+              )}
 
               {gift.message && (
                 <p className="gift-list__message">
