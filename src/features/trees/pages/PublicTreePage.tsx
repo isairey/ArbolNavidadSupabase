@@ -13,6 +13,130 @@ import Countdown from "../../../components/shared/Countdown";
 import TreeScene from "../components/TreeScene";
 import { useTree } from "../hooks/useTree";
 
+import type { TreeDecoration } from "../../../types/tree.types";
+
+interface TreeAppearance {
+  backgroundColor?: string;
+  decorations: TreeDecoration[];
+}
+
+const DECORATION_TYPES = [
+  "ornament",
+  "star",
+  "snowflake",
+  "bell",
+  "candy",
+  "heart",
+] as const;
+
+/**
+ * Recupera y valida la apariencia guardada en Supabase.
+ */
+function getTreeAppearance(customizations: unknown): TreeAppearance {
+  const fallback: TreeAppearance = {
+    backgroundColor: "#F8F6EF",
+    decorations: [],
+  };
+
+  if (
+    !customizations ||
+    typeof customizations !== "object" ||
+    Array.isArray(customizations)
+  ) {
+    return fallback;
+  }
+
+  const appearance = (
+    customizations as Record<string, unknown>
+  ).appearance;
+
+  if (
+    !appearance ||
+    typeof appearance !== "object" ||
+    Array.isArray(appearance)
+  ) {
+    return fallback;
+  }
+
+  const data = appearance as Record<string, unknown>;
+
+  const backgroundColor =
+    typeof data.backgroundColor === "string" &&
+    /^#[0-9A-Fa-f]{6}$/.test(data.backgroundColor)
+      ? data.backgroundColor
+      : fallback.backgroundColor;
+
+  const decorations: TreeDecoration[] = [];
+
+  if (Array.isArray(data.decorations)) {
+    for (const item of data.decorations) {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        Array.isArray(item)
+      ) {
+        continue;
+      }
+
+      const decoration = item as Record<string, unknown>;
+      const position = decoration.position;
+
+      if (
+        typeof decoration.id !== "string" ||
+        !DECORATION_TYPES.includes(
+          decoration.type as (typeof DECORATION_TYPES)[number]
+        ) ||
+        typeof decoration.color !== "string" ||
+        !/^#[0-9A-Fa-f]{6}$/.test(decoration.color) ||
+        !position ||
+        typeof position !== "object" ||
+        Array.isArray(position)
+      ) {
+        continue;
+      }
+
+      const coordinates = position as Record<string, unknown>;
+
+      if (
+        typeof coordinates.x !== "number" ||
+        !Number.isFinite(coordinates.x) ||
+        coordinates.x < 0 ||
+        coordinates.x > 100 ||
+        typeof coordinates.y !== "number" ||
+        !Number.isFinite(coordinates.y) ||
+        coordinates.y < 0 ||
+        coordinates.y > 100
+      ) {
+        continue;
+      }
+
+      const size =
+        typeof decoration.size === "number" &&
+        Number.isFinite(decoration.size) &&
+        decoration.size >= 8 &&
+        decoration.size <= 100
+          ? decoration.size
+          : 28;
+
+      decorations.push({
+        id: decoration.id,
+        type: decoration.type as TreeDecoration["type"],
+        color: decoration.color,
+        size,
+        position: {
+          x: coordinates.x,
+          y: coordinates.y,
+        },
+      });
+    }
+  }
+
+  return {
+    backgroundColor,
+    decorations,
+  };
+}
+
 function PublicTreePage() {
   const { slug } = useParams<{ slug: string }>();
 
@@ -67,10 +191,21 @@ function PublicTreePage() {
 
   const { tree: treeData, settings } = tree;
 
-  const giftsEnabled =
-    settings.allow_virtual_gifts || settings.allow_money_gifts;
+  const appearance = getTreeAppearance(settings.customizations);
 
-  const giftsOpen = Boolean(settings.gifts_opened_at);
+  const giftsOpen = Boolean(treeData.gifts_opened_at);
+
+  const releaseTimestamp = new Date(
+    treeData.release_at
+  ).getTime();
+
+  const releasePending =
+    Number.isFinite(releaseTimestamp) &&
+    releaseTimestamp > Date.now();
+
+  // Los regalos virtuales están disponibles.
+  // Los pagos económicos permanecen en desarrollo.
+  const giftsEnabled = settings.allow_virtual_gifts;
 
   return (
     <main className="public-tree-page">
@@ -107,7 +242,8 @@ function PublicTreePage() {
           <TreeScene
             name={treeData.name}
             showName={false}
-            backgroundColor="#F8F6EF"
+            backgroundColor={appearance.backgroundColor}
+            decorations={appearance.decorations}
           />
         </section>
 
@@ -121,23 +257,37 @@ function PublicTreePage() {
           </p>
         </section>
 
-        {settings.gifts_open_at && !giftsOpen && (
+        {!giftsOpen && (
           <section className="public-tree-countdown">
             <span className="public-tree-section-label">
-              EL MOMENTO ESPECIAL SE ACERCA
+              EL MOMENTO ESPECIAL
             </span>
 
-            <h2>Los regalos se abrirán pronto</h2>
+            {releasePending ? (
+              <>
+                <h2>Los regalos se abrirán pronto</h2>
 
-            <p>
-              El propietario del árbol todavía no ha abierto los
-              regalos.
-            </p>
+                <p>
+                  Los regalos podrán abrirse a partir de la fecha
+                  establecida para este árbol, cuando su propietario
+                  los habilite.
+                </p>
 
-            <Countdown
-              targetDate={settings.gifts_open_at}
-              title="Tiempo restante"
-            />
+                <Countdown
+                  targetDate={treeData.release_at}
+                  title="Tiempo restante"
+                />
+              </>
+            ) : (
+              <>
+                <h2>Estamos esperando el momento especial</h2>
+
+                <p>
+                  La fecha de apertura ya llegó. El propietario todavía
+                  debe abrir los regalos de este árbol.
+                </p>
+              </>
+            )}
           </section>
         )}
 
@@ -163,7 +313,8 @@ function PublicTreePage() {
             </Link>
           ) : (
             <div className="public-tree-gifts-disabled">
-              Por el momento este árbol no está recibiendo regalos.
+              Por el momento este árbol no está recibiendo regalos
+              virtuales.
             </div>
           )}
 

@@ -1,5 +1,5 @@
 
-import type { CSSProperties } from "react";
+import { useId } from "react";
 
 interface ChristmasTreeProps {
   name?: string;
@@ -12,6 +12,8 @@ function ChristmasTree({
   className = "",
   showName = false,
 }: ChristmasTreeProps) {
+  const gradientId = `tree-green-${useId().replace(/:/g, "")}`;
+
   const ornaments = [
     { cx: 150, cy: 125, color: "#C6A45B", radius: 7 },
     { cx: 125, cy: 160, color: "#B94C4C", radius: 6 },
@@ -35,7 +37,13 @@ function ChristmasTree({
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
-          <linearGradient id="tree-green" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient
+            id={gradientId}
+            x1="0"
+            y1="0"
+            x2="1"
+            y2="1"
+          >
             <stop offset="0%" stopColor="#356B4C" />
             <stop offset="100%" stopColor="#193F2B" />
           </linearGradient>
@@ -52,7 +60,7 @@ function ChristmasTree({
         {/* Copa del árbol */}
         <path
           d="M150 65 L105 145 L125 145 L78 215 L108 215 L55 295 L245 295 L192 215 L222 215 L175 145 L195 145 Z"
-          fill="url(#tree-green)"
+          fill={`url(#${gradientId})`}
           stroke="#193F2B"
           strokeWidth="2"
           strokeLinejoin="round"

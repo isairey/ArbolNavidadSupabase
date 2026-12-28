@@ -92,14 +92,18 @@ function CreateTreePage() {
         );
       }
 
-      setOwnerSession(
-        response.tree.slug,
-        response.ownerToken
-      );
+     console.log("ÁRBOL CREADO:", response);
+console.log("GUARDANDO SESIÓN...");
 
-      navigate(`/admin/${response.tree.slug}`, {
-        replace: true,
-      });
+setOwnerSession(
+  response.tree.slug,
+  response.ownerToken
+);
+
+console.log("SESIÓN GUARDADA");
+console.log("REDIRIGIENDO A:", `/admin/${response.tree.slug}`);
+
+window.location.href = `/admin/${response.tree.slug}`;
     } catch (err) {
       setLocalError(
         err instanceof Error
