@@ -1,5 +1,5 @@
 
-import TreeScene from "./TreeScene";
+import TreeScene3D from "./TreeScene3D";
 import type { TreeDecoration } from "./TreeDecorations";
 
 interface TreePreviewProps {
@@ -36,7 +36,7 @@ function TreePreview({
       )}
 
       <div className="tree-preview__canvas">
-        <TreeScene
+        <TreeScene3D
           name={name}
           decorations={decorations}
           backgroundColor={backgroundColor}

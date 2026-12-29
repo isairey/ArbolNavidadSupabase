@@ -14,7 +14,7 @@ import {
 
 import Button from "../../../components/ui/Button";
 import Loader from "../../../components/ui/Loader";
-import TreeScene from "../components/TreeScene";
+import TreeScene3D from "../components/TreeScene3D";
 import { useTree } from "../hooks/useTree";
 
 interface TreeAppearance {
@@ -187,7 +187,7 @@ function MyTreePage() {
             </div>
           </div>
 
-          <TreeScene
+          <TreeScene3D
             name={treeData.name}
             showName={false}
             backgroundColor={backgroundColor}
