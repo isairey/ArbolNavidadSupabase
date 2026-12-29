@@ -12,7 +12,7 @@ import {
 
 import Loader from "../../../components/ui/Loader";
 import Countdown from "../../../components/shared/Countdown";
-import TreeScene from "../components/TreeScene";
+import TreeScene3D from "../components/TreeScene3D";
 import { useTree } from "../hooks/useTree";
 
 import type {
@@ -469,15 +469,14 @@ function PublicTreePage() {
         </section>
 
         <section className="public-tree-display">
-          <TreeScene
-  name={treeData.name}
-  showName={false}
-  backgroundColor={appearance.backgroundColor}
-  decorations={appearance.decorations}
-  gifts={publicGifts}
-/>
-        </section>
-
+  <TreeScene3D
+    name={treeData.name}
+    showName={false}
+    backgroundColor={appearance.backgroundColor}
+    decorations={appearance.decorations}
+    gifts={publicGifts}
+  />
+</section>
         <section className="public-tree-message">
           <Heart size={23} />
 
