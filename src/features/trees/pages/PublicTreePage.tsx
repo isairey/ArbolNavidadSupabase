@@ -354,9 +354,9 @@ function PublicTreePage() {
 
           {giftsEnabled ? (
             <Link
-              to={`${BASE_URL}arbol/${encodeURIComponent(treeData.slug)}/regalo`}
-              className="public-tree-gift-button"
-            >
+  to={`/arbol/${encodeURIComponent(treeData.slug)}/regalo`}
+  className="public-tree-gift-button"
+>
               <Gift size={19} />
               Enviar un regalo
             </Link>
