@@ -3,7 +3,7 @@ import { useState } from "react";
 import {
   Check,
   Copy,
-  Facebook,
+  
   Link as LinkIcon,
   MessageCircle,
   Share2,
@@ -186,8 +186,7 @@ function ShareTree({
           className="share-tree__social-button share-tree__social-button--facebook"
           onClick={openFacebook}
         >
-          <Facebook size={19} />
-          Facebook
+          
         </button>
 
         <button

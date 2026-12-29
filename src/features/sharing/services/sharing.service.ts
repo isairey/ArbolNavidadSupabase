@@ -1,5 +1,5 @@
 
-import type { ChristmasTree } from "../../../types/tree.types";
+import type { PublicChristmasTree } from "../../../types/tree.types";
 
 export interface TreeShareData {
   treeId: string;
@@ -11,7 +11,7 @@ export interface TreeShareData {
 
 export interface ShareTreeInput {
   tree: Pick<
-    ChristmasTree,
+    PublicChristmasTree,
     "id" | "slug" | "name" | "status"
   >;
   baseUrl?: string;

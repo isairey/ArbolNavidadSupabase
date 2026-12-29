@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+
 import {
   ArrowLeft,
   ArrowRight,
@@ -34,7 +34,7 @@ interface TreeCustomizerConfiguration {
 }
 
 function CreateTreePage() {
-  const navigate = useNavigate();
+
 
   const { createNewTree, creating, error } = useTree();
   const { setOwnerSession } = useAuth();
