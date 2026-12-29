@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import {  useState } from "react";
 import { Palette, RotateCcw } from "lucide-react";
 
 import TreePreview from "./TreePreview";
@@ -68,11 +68,7 @@ function TreeCustomizer({
   const [selectedColor, setSelectedColor] =
     useState(decorationColors[0]);
 
-  useEffect(() => {
-    setName(initialName);
-    setDecorations(initialDecorations);
-    setBackgroundColor(initialBackgroundColor);
-  }, [initialName, initialDecorations, initialBackgroundColor]);
+ 
 
   function notifyChange(
     nextName: string,

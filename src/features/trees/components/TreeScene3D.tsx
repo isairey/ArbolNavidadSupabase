@@ -33,7 +33,6 @@ interface PineBranchData {
   position: [number, number, number];
   rotation: [number, number, number];
   length: number;
-  color: string;
   thickness: number;
 }
 
@@ -45,8 +44,32 @@ interface PineNeedleData {
 const DEFAULT_GIFT_COLOR = "#B94B45";
 const DEFAULT_RIBBON_COLOR = "#D6B875";
 
-function isValidHex(value: string | null | undefined): boolean {
-  return Boolean(value && /^#[0-9A-Fa-f]{6}$/.test(value));
+const FOLIAGE_COLORS = [
+  "#123B27",
+  "#17452D",
+  "#1B4A31",
+  "#24543A",
+  "#2B6040",
+  "#326B46",
+  "#3B754C",
+  "#477C50",
+];
+
+const ORNAMENT_COLORS = [
+  "#B83232",
+  "#C6A45B",
+  "#E8E0CC",
+  "#9B3030",
+  "#D8B65F",
+  "#24543A",
+];
+
+function isValidHex(
+  value: string | null | undefined,
+): boolean {
+  return Boolean(
+    value && /^#[0-9A-Fa-f]{6}$/.test(value),
+  );
 }
 
 // =====================================================
@@ -73,24 +96,29 @@ function PineFoliage({
 }) {
   const foliageRef = useRef<THREE.InstancedMesh>(null);
 
+  const geometry = useMemo(
+    () => new THREE.ConeGeometry(0.017, 0.36, 4),
+    [],
+  );
+
+  const material = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        roughness: 0.95,
+        metalness: 0,
+      }),
+    [],
+  );
+
   const needles = useMemo(() => {
     const items: PineNeedleData[] = [];
-
     const random = createRandom(4567);
-
-    const greens = [
-      "#153F2B",
-      "#1B4A31",
-      "#24543A",
-      "#326B46",
-      "#3B754C",
-      "#477C50",
-    ];
 
     const branchObject = new THREE.Object3D();
     const needleObject = new THREE.Object3D();
 
     const up = new THREE.Vector3(0, 1, 0);
+    const finalMatrix = new THREE.Matrix4();
 
     branches.forEach((branch) => {
       branchObject.position.set(...branch.position);
@@ -98,26 +126,23 @@ function PineFoliage({
       branchObject.scale.set(1, 1, 1);
       branchObject.updateMatrix();
 
-      // Siete grupos de agujas por rama.
-      for (let cluster = 0; cluster <= 6; cluster++) {
-        const x = (cluster / 6 - 0.5) * branch.length;
+      for (let cluster = 0; cluster <= 8; cluster++) {
+        const x = (cluster / 8 - 0.5) * branch.length;
 
-        // Nueve agujas por grupo.
-        for (let i = 0; i < 9; i++) {
-          const angle = (i / 9) * Math.PI * 2;
-
-          const spread = 0.035 + random() * 0.025;
+        for (let i = 0; i < 12; i++) {
+          const angle = (i / 12) * Math.PI * 2;
+          const spread = 0.045 + random() * 0.055;
 
           needleObject.position.set(
-            x + (random() - 0.5) * 0.045,
+            x + (random() - 0.5) * 0.065,
             Math.cos(angle) * spread,
             Math.sin(angle) * spread,
           );
 
           const direction = new THREE.Vector3(
-            0.12 + random() * 0.18,
-            -Math.cos(angle) * 0.8 - 0.15,
-            -Math.sin(angle) * 0.8,
+            0.12 + random() * 0.22,
+            -Math.cos(angle) * 0.85 - 0.12,
+            -Math.sin(angle) * 0.85,
           ).normalize();
 
           needleObject.quaternion.setFromUnitVectors(
@@ -127,25 +152,27 @@ function PineFoliage({
 
           needleObject.rotateY(random() * Math.PI * 2);
 
-          const scale = 0.7 + random() * 0.65;
+          const scale = 0.75 + random() * 0.75;
 
           needleObject.scale.set(
-            0.8,
+            0.9 + random() * 0.25,
             scale,
-            0.8,
+            0.9 + random() * 0.25,
           );
 
           needleObject.updateMatrix();
 
-          const finalMatrix = new THREE.Matrix4().multiplyMatrices(
+          finalMatrix.multiplyMatrices(
             branchObject.matrix,
             needleObject.matrix,
           );
 
           items.push({
-            matrix: finalMatrix,
+            matrix: finalMatrix.clone(),
             color: new THREE.Color(
-              greens[Math.floor(random() * greens.length)],
+              FOLIAGE_COLORS[
+                Math.floor(random() * FOLIAGE_COLORS.length)
+              ],
             ),
           });
         }
@@ -177,15 +204,7 @@ function PineFoliage({
   return (
     <instancedMesh
       ref={foliageRef}
-      args={[
-        new THREE.ConeGeometry(0.012, 0.3, 4),
-        new THREE.MeshStandardMaterial({
-          roughness: 0.95,
-          metalness: 0,
-          vertexColors: false,
-        }),
-        needles.length,
-      ]}
+      args={[geometry, material, needles.length]}
       castShadow={false}
       receiveShadow={false}
       frustumCulled
@@ -194,7 +213,7 @@ function PineFoliage({
 }
 
 // =====================================================
-// RAMAS INSTANCIADAS POR GEOMETRÍA COMPARTIDA
+// RAMAS DE MADERA INSTANCIADAS
 // =====================================================
 
 function PineBranches({
@@ -202,6 +221,8 @@ function PineBranches({
 }: {
   branches: PineBranchData[];
 }) {
+  const branchesRef = useRef<THREE.InstancedMesh>(null);
+
   const geometry = useMemo(
     () => new THREE.CylinderGeometry(0.025, 0.04, 1, 6),
     [],
@@ -216,25 +237,51 @@ function PineBranches({
     [],
   );
 
+  const matrices = useMemo(() => {
+    const dummy = new THREE.Object3D();
+
+    return branches.map((branch) => {
+      dummy.position.set(...branch.position);
+
+      dummy.rotation.set(
+        branch.rotation[0],
+        branch.rotation[1],
+        branch.rotation[2] + Math.PI / 2,
+      );
+
+      dummy.scale.set(
+        branch.thickness / 0.04,
+        branch.length,
+        branch.thickness / 0.04,
+      );
+
+      dummy.updateMatrix();
+
+      return dummy.matrix.clone();
+    });
+  }, [branches]);
+
+  useEffect(() => {
+    const mesh = branchesRef.current;
+
+    if (!mesh) return;
+
+    matrices.forEach((matrix, index) => {
+      mesh.setMatrixAt(index, matrix);
+    });
+
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [matrices]);
+
   return (
-    <group>
-      {branches.map((branch, index) => (
-        <mesh
-          key={index}
-          position={branch.position}
-          rotation={[
-            branch.rotation[0],
-            branch.rotation[1],
-            branch.rotation[2] + Math.PI / 2,
-          ]}
-          scale={[branch.thickness / 0.04, branch.length, branch.thickness / 0.04]}
-          geometry={geometry}
-          material={material}
-          castShadow={false}
-          receiveShadow={false}
-        />
-      ))}
-    </group>
+    <instancedMesh
+      ref={branchesRef}
+      args={[geometry, material, branches.length]}
+      castShadow={false}
+      receiveShadow={false}
+      frustumCulled
+    />
   );
 }
 
@@ -244,6 +291,22 @@ function PineBranches({
 
 function TreeLights() {
   const lightsRef = useRef<THREE.InstancedMesh>(null);
+
+  const geometry = useMemo(
+    () => new THREE.SphereGeometry(0.035, 8, 8),
+    [],
+  );
+
+  const material = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#FFFFFF",
+        emissive: "#FFFFFF",
+        emissiveIntensity: 1.8,
+        toneMapped: false,
+      }),
+    [],
+  );
 
   const lights = useMemo(() => {
     const random = createRandom(6543);
@@ -295,38 +358,34 @@ function TreeLights() {
   return (
     <instancedMesh
       ref={lightsRef}
-      args={[
-        new THREE.SphereGeometry(0.035, 8, 8),
-        new THREE.MeshStandardMaterial({
-          color: "#FFFFFF",
-          emissive: "#FFFFFF",
-          emissiveIntensity: 1.8,
-          toneMapped: false,
-        }),
-        lights.length,
-      ]}
+      args={[geometry, material, lights.length]}
       frustumCulled
     />
   );
 }
 
 // =====================================================
-// ESFERAS NAVIDEÑAS
+// ESFERAS NAVIDEÑAS INSTANCIADAS
 // =====================================================
 
 function TreeOrnaments() {
   const ornamentsRef = useRef<THREE.InstancedMesh>(null);
 
-  const ornaments = useMemo(() => {
-    const colors = [
-      "#B83232",
-      "#C6A45B",
-      "#E8E0CC",
-      "#9B3030",
-      "#D8B65F",
-      "#24543A",
-    ];
+  const geometry = useMemo(
+    () => new THREE.SphereGeometry(0.1, 12, 10),
+    [],
+  );
 
+  const material = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        roughness: 0.2,
+        metalness: 0.75,
+      }),
+    [],
+  );
+
+  const ornaments = useMemo(() => {
     const random = createRandom(321);
 
     return Array.from({ length: 30 }, (_, i) => {
@@ -340,7 +399,9 @@ function TreeOrnaments() {
           y,
           Math.sin(angle) * radius * (0.85 + random() * 0.2),
         ),
-        color: new THREE.Color(colors[i % colors.length]),
+        color: new THREE.Color(
+          ORNAMENT_COLORS[i % ORNAMENT_COLORS.length],
+        ),
         size: i % 4 === 0 ? 0.12 : 0.085,
       };
     });
@@ -374,14 +435,7 @@ function TreeOrnaments() {
   return (
     <instancedMesh
       ref={ornamentsRef}
-      args={[
-        new THREE.SphereGeometry(0.1, 12, 10),
-        new THREE.MeshStandardMaterial({
-          roughness: 0.2,
-          metalness: 0.75,
-        }),
-        ornaments.length,
-      ]}
+      args={[geometry, material, ornaments.length]}
       castShadow={false}
       frustumCulled
     />
@@ -395,26 +449,16 @@ function TreeOrnaments() {
 function ChristmasTree3D() {
   const branches = useMemo(() => {
     const result: PineBranchData[] = [];
-
     const random = createRandom(9876);
 
     const layers = [
-      { y: 0.65, radius: 1.45, count: 12 },
-      { y: 1.2, radius: 1.35, count: 11 },
-      { y: 1.75, radius: 1.17, count: 10 },
-      { y: 2.3, radius: 0.96, count: 9 },
-      { y: 2.85, radius: 0.73, count: 8 },
-      { y: 3.35, radius: 0.5, count: 7 },
-      { y: 3.75, radius: 0.3, count: 6 },
-    ];
-
-    const greens = [
-      "#153F2B",
-      "#1B4A31",
-      "#24543A",
-      "#2B6040",
-      "#326B46",
-      "#3B754C",
+      { y: 0.65, radius: 1.72, count: 16 },
+      { y: 1.2, radius: 1.58, count: 15 },
+      { y: 1.75, radius: 1.35, count: 14 },
+      { y: 2.3, radius: 1.1, count: 12 },
+      { y: 2.85, radius: 0.84, count: 10 },
+      { y: 3.35, radius: 0.59, count: 8 },
+      { y: 3.75, radius: 0.37, count: 6 },
     ];
 
     layers.forEach((layer, layerIndex) => {
@@ -424,12 +468,12 @@ function ChristmasTree3D() {
           layerIndex * 0.39 +
           random() * 0.12;
 
-        const length = layer.radius * (0.82 + random() * 0.2);
+        const length = layer.radius * (0.9 + random() * 0.18);
 
         result.push({
           position: [
             Math.cos(angle) * 0.08,
-            layer.y + (random() - 0.5) * 0.13,
+            layer.y + (random() - 0.5) * 0.16,
             Math.sin(angle) * 0.08,
           ],
           rotation: [
@@ -438,8 +482,10 @@ function ChristmasTree3D() {
             random() * 0.12 - 0.06,
           ],
           length,
-          color: greens[Math.floor(random() * greens.length)],
-          thickness: 0.035 - layerIndex * 0.003,
+          thickness: Math.max(
+            0.014,
+            0.04 - layerIndex * 0.003,
+          ),
         });
       }
     });
@@ -449,7 +495,7 @@ function ChristmasTree3D() {
 
   return (
     <group>
-      {/* Tronco central */}
+      {/* Tronco */}
       <mesh
         position={[0, 1.05, 0]}
         castShadow
@@ -508,10 +554,7 @@ function ChristmasTree3D() {
         );
       })}
 
-      {/* Ramas de madera */}
       <PineBranches branches={branches} />
-
-      {/* Hojas: una sola malla instanciada */}
       <PineFoliage branches={branches} />
 
       {/* Estrella */}
@@ -534,7 +577,6 @@ function ChristmasTree3D() {
         />
       </group>
 
-      {/* Luces y esferas */}
       <TreeLights />
       <TreeOrnaments />
     </group>
@@ -542,8 +584,357 @@ function ChristmasTree3D() {
 }
 
 // =====================================================
-// DECORACIONES PERSONALIZADAS
+// DECORACIONES PERSONALIZADAS 3D
 // =====================================================
+
+interface CustomDecorationModelProps {
+  decoration: TreeDecoration;
+}
+
+function CustomDecorationModel({
+  decoration,
+}: CustomDecorationModelProps) {
+  const color = decoration.color || "#C6A45B";
+
+  const size = Math.min(
+    100,
+    Math.max(8, decoration.size ?? 28),
+  );
+
+  // Mantiene una escala proporcional al tamaño
+  // seleccionado en el editor.
+  const scale = size / 28;
+
+  const material = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color,
+        metalness: 0.35,
+        roughness: 0.3,
+        side: THREE.DoubleSide,
+      }),
+    [color],
+  );
+
+  const goldMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#D6B875",
+        metalness: 0.75,
+        roughness: 0.25,
+      }),
+    [],
+  );
+
+  // Forma de estrella de cinco puntas.
+  const starGeometry = useMemo(() => {
+    const shape = new THREE.Shape();
+
+    for (let i = 0; i < 10; i++) {
+      const angle =
+        (i / 10) * Math.PI * 2 - Math.PI / 2;
+
+      const radius = i % 2 === 0 ? 0.19 : 0.085;
+
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+
+      if (i === 0) {
+        shape.moveTo(x, y);
+      } else {
+        shape.lineTo(x, y);
+      }
+    }
+
+    shape.closePath();
+
+    return new THREE.ExtrudeGeometry(shape, {
+      depth: 0.045,
+      bevelEnabled: true,
+      bevelSegments: 2,
+      steps: 1,
+      bevelSize: 0.012,
+      bevelThickness: 0.012,
+    });
+  }, []);
+
+  // Geometría de campana.
+  const bellGeometry = useMemo(
+    () =>
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.045, 0.13),
+          new THREE.Vector2(0.075, 0.08),
+          new THREE.Vector2(0.12, 0.015),
+          new THREE.Vector2(0.16, -0.08),
+          new THREE.Vector2(0.17, -0.12),
+          new THREE.Vector2(0.12, -0.14),
+        ],
+        16,
+      ),
+    [],
+  );
+
+  // Geometría de corazón.
+  const heartGeometry = useMemo(() => {
+    const shape = new THREE.Shape();
+
+    shape.moveTo(0, -0.17);
+    shape.bezierCurveTo(
+      -0.08,
+      -0.09,
+      -0.2,
+      0.015,
+      -0.17,
+      0.12,
+    );
+    shape.bezierCurveTo(
+      -0.15,
+      0.22,
+      -0.035,
+      0.23,
+      0,
+      0.14,
+    );
+    shape.bezierCurveTo(
+      0.035,
+      0.23,
+      0.15,
+      0.22,
+      0.17,
+      0.12,
+    );
+    shape.bezierCurveTo(
+      0.2,
+      0.015,
+      0.08,
+      -0.09,
+      0,
+      -0.17,
+    );
+
+    return new THREE.ExtrudeGeometry(shape, {
+      depth: 0.055,
+      bevelEnabled: true,
+      bevelSegments: 3,
+      bevelSize: 0.012,
+      bevelThickness: 0.012,
+      steps: 1,
+    });
+  }, []);
+
+  const x = ((decoration.position.x - 50) / 50) * 0.9;
+
+  const y =
+    0.55 + (1 - decoration.position.y / 100) * 3.5;
+
+  return (
+    <group
+      position={[x, y, 0.72]}
+      scale={scale}
+    >
+      {/* ESTRELLA */}
+      {decoration.type === "star" && (
+        <mesh
+          geometry={starGeometry}
+          material={material}
+          rotation={[0, 0, 0]}
+          castShadow
+        />
+      )}
+
+      {/* COPO DE NIEVE */}
+      {decoration.type === "snowflake" && (
+        <group>
+          {/* Seis brazos principales */}
+          {Array.from({ length: 6 }, (_, index) => {
+            const angle = (index / 6) * Math.PI;
+
+            return (
+              <group
+                key={`snow-arm-${index}`}
+                rotation={[0, 0, angle]}
+              >
+                <mesh material={material}>
+                  <boxGeometry args={[0.035, 0.38, 0.035]} />
+                </mesh>
+
+                {/* Ramificaciones */}
+                {[0.08, 0.14].map((distance) => (
+                  <group
+                    key={distance}
+                    position={[0, distance, 0]}
+                  >
+                    <mesh
+                      material={material}
+                      rotation={[0, 0, Math.PI / 4]}
+                      position={[-0.035, 0.025, 0]}
+                    >
+                      <boxGeometry
+                        args={[0.025, 0.105, 0.025]}
+                      />
+                    </mesh>
+
+                    <mesh
+                      material={material}
+                      rotation={[0, 0, -Math.PI / 4]}
+                      position={[0.035, 0.025, 0]}
+                    >
+                      <boxGeometry
+                        args={[0.025, 0.105, 0.025]}
+                      />
+                    </mesh>
+                  </group>
+                ))}
+              </group>
+            );
+          })}
+
+          <mesh material={goldMaterial}>
+            <sphereGeometry args={[0.055, 10, 8]} />
+          </mesh>
+        </group>
+      )}
+
+      {/* CAMPANA */}
+      {decoration.type === "bell" && (
+        <group>
+          <mesh
+            geometry={bellGeometry}
+            material={material}
+            position={[0, 0.04, 0]}
+            castShadow
+          />
+
+          {/* Borde inferior */}
+          <mesh
+            position={[0, -0.105, 0]}
+            material={goldMaterial}
+          >
+            <torusGeometry args={[0.145, 0.018, 6, 20]} />
+          </mesh>
+
+          {/* Badajo */}
+          <mesh
+            position={[0, -0.17, 0]}
+            material={goldMaterial}
+          >
+            <sphereGeometry args={[0.035, 8, 8]} />
+          </mesh>
+
+          {/* Asa */}
+          <mesh
+            position={[0, 0.19, 0]}
+            material={goldMaterial}
+          >
+            <torusGeometry
+              args={[0.045, 0.012, 6, 12, Math.PI]}
+            />
+          </mesh>
+        </group>
+      )}
+
+      {/* CARAMELO */}
+      {decoration.type === "candy" && (
+        <group>
+          {/* Envoltorio central */}
+          <mesh
+            material={material}
+            scale={[1.25, 0.85, 0.65]}
+          >
+            <sphereGeometry args={[0.13, 16, 12]} />
+          </mesh>
+
+          {/* Extremo izquierdo */}
+          <mesh
+            position={[-0.17, 0.015, 0]}
+            rotation={[0, 0, Math.PI / 4]}
+            material={material}
+          >
+            <coneGeometry args={[0.07, 0.15, 5]} />
+          </mesh>
+
+          {/* Extremo derecho */}
+          <mesh
+            position={[0.17, 0.015, 0]}
+            rotation={[0, 0, -Math.PI / 4]}
+            material={material}
+          >
+            <coneGeometry args={[0.07, 0.15, 5]} />
+          </mesh>
+
+          {/* Detalles decorativos */}
+          <mesh
+            position={[0, 0, 0.095]}
+            rotation={[0, 0, -0.55]}
+          >
+            <boxGeometry args={[0.035, 0.2, 0.012]} />
+            <meshStandardMaterial color="#FFFFFF" />
+          </mesh>
+
+          <mesh
+            position={[0.055, 0, 0.09]}
+            rotation={[0, 0, -0.55]}
+          >
+            <boxGeometry args={[0.025, 0.13, 0.012]} />
+            <meshStandardMaterial color="#FFFFFF" />
+          </mesh>
+        </group>
+      )}
+
+      {/* CORAZÓN */}
+      {decoration.type === "heart" && (
+        <mesh
+          geometry={heartGeometry}
+          material={material}
+          castShadow
+        />
+      )}
+
+      {/* ESFERA NAVIDEÑA */}
+      {decoration.type === "ornament" && (
+        <group>
+          {/* Esfera */}
+          <mesh
+            material={material}
+            castShadow
+          >
+            <sphereGeometry args={[0.15, 20, 16]} />
+          </mesh>
+
+          {/* Capuchón */}
+          <mesh
+            position={[0, 0.155, 0]}
+            material={goldMaterial}
+          >
+            <cylinderGeometry args={[0.045, 0.055, 0.045, 8]} />
+          </mesh>
+
+          {/* Anilla */}
+          <mesh
+            position={[0, 0.205, 0]}
+            material={goldMaterial}
+          >
+            <torusGeometry args={[0.035, 0.009, 6, 12]} />
+          </mesh>
+
+          {/* Reflejo */}
+          <mesh
+            position={[-0.045, 0.055, 0.12]}
+            scale={[0.45, 0.7, 0.12]}
+          >
+            <sphereGeometry args={[0.045, 8, 8]} />
+            <meshBasicMaterial
+              color="#FFFFFF"
+              transparent
+              opacity={0.5}
+            />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+}
 
 function CustomDecorations({
   decorations,
@@ -552,30 +943,12 @@ function CustomDecorations({
 }) {
   return (
     <group>
-      {decorations.map((decoration) => {
-        const x = ((decoration.position.x - 50) / 50) * 0.9;
-        const y = 0.55 + (1 - decoration.position.y / 100) * 3.5;
-
-        return (
-          <mesh
-            key={decoration.id}
-            position={[x, y, 0.72]}
-          >
-            <sphereGeometry
-              args={[
-                Math.max(0.055, (decoration.size ?? 12) / 180),
-                10,
-                8,
-              ]}
-            />
-            <meshStandardMaterial
-              color={decoration.color || "#C6A45B"}
-              metalness={0.4}
-              roughness={0.3}
-            />
-          </mesh>
-        );
-      })}
+      {decorations.map((decoration) => (
+        <CustomDecorationModel
+          key={decoration.id}
+          decoration={decoration}
+        />
+      ))}
     </group>
   );
 }
@@ -688,12 +1061,16 @@ function GiftModel({ gift, position }: GiftModelProps) {
         ]}
       >
         <mesh rotation={[0, 0, -0.45]}>
-          <torusGeometry args={[0.105, 0.03, 6, 12, Math.PI * 1.7]} />
+          <torusGeometry
+            args={[0.105, 0.03, 6, 12, Math.PI * 1.7]}
+          />
           <meshStandardMaterial color={ribbonColor} />
         </mesh>
 
         <mesh rotation={[0, 0, Math.PI + 0.45]}>
-          <torusGeometry args={[0.105, 0.03, 6, 12, Math.PI * 1.7]} />
+          <torusGeometry
+            args={[0.105, 0.03, 6, 12, Math.PI * 1.7]}
+          />
           <meshStandardMaterial color={ribbonColor} />
         </mesh>
 
@@ -709,7 +1086,9 @@ function GiftModel({ gift, position }: GiftModelProps) {
           position={[0, 0.68, 0]}
           rotation={[Math.PI / 2, 0, 0]}
         >
-          <torusGeometry args={[0.13, 0.025, 6, 12, Math.PI]} />
+          <torusGeometry
+            args={[0.13, 0.025, 6, 12, Math.PI]}
+          />
           <meshStandardMaterial color={ribbonColor} />
         </mesh>
       )}
