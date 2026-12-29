@@ -5,6 +5,7 @@ import type {
   CreateTreeInput,
   CreateTreeResponse,
   PublicTreeResponse,
+  GiftDesign,
 } from "../../../types/tree.types";
 
 // =====================================================
@@ -36,9 +37,7 @@ export async function createTree(
   const name = input.name.trim();
   const description = input.description?.trim() ?? "";
 
-  // ---------------------------------------------------
   // 1. VALIDACIONES
-  // ---------------------------------------------------
 
   if (ownerName.length < 1 || ownerName.length > 100) {
     throw new Error(
@@ -58,9 +57,7 @@ export async function createTree(
     );
   }
 
-  // ---------------------------------------------------
   // 2. INVOCAR EDGE FUNCTION
-  // ---------------------------------------------------
 
   const { data, error } = await supabase.functions.invoke(
     "create-tree",
@@ -78,9 +75,7 @@ export async function createTree(
     throw new Error(getErrorMessage(error));
   }
 
-  // ---------------------------------------------------
   // 3. VALIDAR RESPUESTA
-  // ---------------------------------------------------
 
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error(
@@ -121,9 +116,7 @@ export async function getPublicTree(
 ): Promise<PublicTreeResponse> {
   const normalizedSlug = slug.trim().toLowerCase();
 
-  // ---------------------------------------------------
   // 1. VALIDAR IDENTIFICADOR
-  // ---------------------------------------------------
 
   if (
     !normalizedSlug ||
@@ -135,9 +128,7 @@ export async function getPublicTree(
     );
   }
 
-  // ---------------------------------------------------
   // 2. INVOCAR EDGE FUNCTION
-  // ---------------------------------------------------
 
   const { data, error } = await supabase.functions.invoke(
     "get-public-tree",
@@ -152,9 +143,7 @@ export async function getPublicTree(
     throw new Error(getErrorMessage(error));
   }
 
-  // ---------------------------------------------------
   // 3. VALIDAR RESPUESTA
-  // ---------------------------------------------------
 
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error(
@@ -188,9 +177,7 @@ export async function getPublicTree(
     );
   }
 
-  // ---------------------------------------------------
   // 4. DEVOLVER DATOS PÚBLICOS
-  // ---------------------------------------------------
 
   return {
     success: response.success,
@@ -199,4 +186,35 @@ export async function getPublicTree(
     gifts_opened: response.gifts_opened,
     gifts: response.gifts,
   };
+}
+
+// =====================================================
+// OBTENER DISEÑOS DE REGALOS
+// =====================================================
+
+/**
+ * Obtiene los diseños activos disponibles para que
+ * los visitantes puedan elegir un regalo.
+ */
+export async function getGiftDesigns(): Promise<GiftDesign[]> {
+  const { data, error } = await supabase
+    .from("gift_designs")
+    .select(`
+      id,
+      name,
+      description,
+      image_url,
+      color,
+      ribbon,
+      shape,
+      texture
+    `)
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true });
+
+  if (error) {
+    throw new Error(getErrorMessage(error));
+  }
+
+  return (data ?? []) as GiftDesign[];
 }

@@ -265,7 +265,7 @@ Deno.serve(async (request: Request) => {
         : null;
 
     // -------------------------------------------------
-    // 9. OBTENER REGALOS RECIBIDOS
+    // 9. OBTENER REGALOS VIRTUALES RECIBIDOS
     // -------------------------------------------------
 
     const giftsOpen = Boolean(treeData.gifts_opened_at);
@@ -290,6 +290,7 @@ Deno.serve(async (request: Request) => {
           )
         `)
         .eq("tree_id", treeData.id)
+        .eq("gift_type", "virtual")
         .eq("status", "received")
         .order("created_at", { ascending: false });
 
@@ -311,11 +312,15 @@ Deno.serve(async (request: Request) => {
 
     const gifts = ((giftsData ?? []) as GiftData[]).map(
       (gift) => {
+        const giftDesign = Array.isArray(gift.gift_design)
+          ? gift.gift_design[0] ?? null
+          : gift.gift_design;
+
         const publicGift: Record<string, unknown> = {
           id: gift.id,
-          gift_type: gift.gift_type,
+          gift_type: "virtual",
           created_at: gift.created_at,
-          gift_design: gift.gift_design,
+          gift_design: giftDesign,
           is_open: giftsOpen,
         };
 
@@ -323,9 +328,11 @@ Deno.serve(async (request: Request) => {
         // de que el propietario haya abierto los regalos.
         if (giftsOpen) {
           publicGift.is_anonymous = gift.is_anonymous;
+
           publicGift.sender_name = gift.is_anonymous
             ? null
             : gift.sender_name;
+
           publicGift.message = gift.message;
         }
 

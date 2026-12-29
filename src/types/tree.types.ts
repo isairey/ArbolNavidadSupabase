@@ -112,6 +112,29 @@ export interface PublicGiftDesign {
   texture: string | null;
 }
 
+
+
+
+
+/**
+ * Diseño disponible para seleccionar al enviar un regalo.
+ */
+export interface GiftDesign {
+  id: string;
+  name: string;
+  description: string | null;
+  image_url: string | null;
+  color: string | null;
+  ribbon: string | null;
+  shape: string | null;
+  texture: string | null;
+}
+
+
+
+
+
+
 // =====================================================
 // REGALOS PÚBLICOS
 // =====================================================
