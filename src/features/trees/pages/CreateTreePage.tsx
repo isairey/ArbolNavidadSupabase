@@ -101,9 +101,11 @@ setOwnerSession(
 );
 
 console.log("SESIÓN GUARDADA");
-console.log("REDIRIGIENDO A:", `/admin/${response.tree.slug}`);
+const adminUrl = `${import.meta.env.BASE_URL}admin/${encodeURIComponent(response.tree.slug)}`;
 
-window.location.href = `/admin/${response.tree.slug}`;
+console.log("REDIRIGIENDO A:", adminUrl);
+
+window.location.assign(adminUrl);
     } catch (err) {
       setLocalError(
         err instanceof Error
