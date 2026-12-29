@@ -64,7 +64,9 @@ export default function DashboardPage() {
       clearTree();
       clearDashboard();
 
-      navigate("/", { replace: true });
+      navigate(import.meta.env.BASE_URL, {
+        replace: true,
+      });
       return;
     }
 
@@ -87,7 +89,10 @@ export default function DashboardPage() {
 
     if (!ownerToken) {
       clearDashboard();
-      navigate("/", { replace: true });
+
+      navigate(import.meta.env.BASE_URL, {
+        replace: true,
+      });
       return;
     }
 
@@ -105,7 +110,7 @@ export default function DashboardPage() {
   const publicTreeUrl = useMemo(() => {
     if (!slug) return "";
 
-    return `${window.location.origin}/arbol/${slug}`;
+    return `${window.location.origin}${import.meta.env.BASE_URL}arbol/${encodeURIComponent(slug)}`;
   }, [slug]);
 
   const handleCopyLink = async () => {
@@ -147,7 +152,9 @@ export default function DashboardPage() {
     clearTree();
     logout();
 
-    navigate("/", { replace: true });
+    navigate(import.meta.env.BASE_URL, {
+      replace: true,
+    });
   };
 
   const handleSaveSettings = async (
@@ -180,7 +187,7 @@ export default function DashboardPage() {
             </p>
 
             <Link
-              to="/"
+              to={import.meta.env.BASE_URL}
               className="dashboard-page__button"
             >
               Volver al inicio
@@ -223,7 +230,7 @@ export default function DashboardPage() {
             </p>
 
             <Link
-              to="/"
+              to={import.meta.env.BASE_URL}
               className="dashboard-page__button"
             >
               Volver al inicio
@@ -419,7 +426,7 @@ export default function DashboardPage() {
             momentos especiales.
           </p>
 
-          <Link to="/">
+          <Link to={import.meta.env.BASE_URL}>
             Volver al inicio
           </Link>
         </footer>

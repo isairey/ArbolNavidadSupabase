@@ -33,9 +33,8 @@ const DECORATION_TYPES = [
   "heart",
 ] as const;
 
-/**
- * Recupera y valida la apariencia guardada en Supabase.
- */
+const BASE_URL = import.meta.env.BASE_URL;
+
 function getTreeAppearance(customizations: unknown): TreeAppearance {
   const fallback: TreeAppearance = {
     backgroundColor: "#F8F6EF",
@@ -185,7 +184,10 @@ function PublicTreePage() {
               "No encontramos el árbol que estás buscando."}
           </p>
 
-          <Link to="/" className="public-tree-home-link">
+          <Link
+            to={BASE_URL}
+            className="public-tree-home-link"
+          >
             Volver al inicio
           </Link>
         </div>
@@ -222,7 +224,7 @@ function PublicTreePage() {
     <main className="public-tree-page">
       <div className="public-tree-container">
         <header className="public-tree-header">
-          <Link to="/" className="public-tree-brand">
+          <Link to={BASE_URL} className="public-tree-brand">
             <TreePine size={21} />
             <span>Mi Árbol de Navidad</span>
           </Link>
@@ -270,74 +272,73 @@ function PublicTreePage() {
           </p>
         </section>
 
-        
-{!giftsOpen && (
-  <section className="public-tree-countdown">
-    <div className="public-tree-envelope">
-      <div className="public-tree-envelope-top">
-        <span className="public-tree-envelope-eyebrow">
-          UNA SORPRESA TE ESPERA
-        </span>
+        {!giftsOpen && (
+          <section className="public-tree-countdown">
+            <div className="public-tree-envelope">
+              <div className="public-tree-envelope-top">
+                <span className="public-tree-envelope-eyebrow">
+                  UNA SORPRESA TE ESPERA
+                </span>
 
-        <h2>
-          Una carta para
-          <span> esta Navidad</span>
-        </h2>
+                <h2>
+                  Una carta para
+                  <span> esta Navidad</span>
+                </h2>
 
-        <p>
-          Hay momentos que merecen esperar.
-          Los regalos de este árbol guardan algo especial.
-        </p>
-      </div>
+                <p>
+                  Hay momentos que merecen esperar.
+                  Los regalos de este árbol guardan algo especial.
+                </p>
+              </div>
 
-      <div className="public-tree-envelope-illustration">
-        <div className="public-tree-envelope-paper">
-          <span className="public-tree-envelope-paper-title">
-            Con cariño
-          </span>
-          <Heart size={25} />
-        </div>
+              <div className="public-tree-envelope-illustration">
+                <div className="public-tree-envelope-paper">
+                  <span className="public-tree-envelope-paper-title">
+                    Con cariño
+                  </span>
+                  <Heart size={25} />
+                </div>
 
-        <div className="public-tree-envelope-body">
-          <div className="public-tree-envelope-flap" />
-        </div>
+                <div className="public-tree-envelope-body">
+                  <div className="public-tree-envelope-flap" />
+                </div>
 
-        <div className="public-tree-envelope-seal">
-          <div className="public-tree-envelope-seal-inner">
-            <Snowflake size={19} />
+                <div className="public-tree-envelope-seal">
+                  <div className="public-tree-envelope-seal-inner">
+                    <Snowflake size={19} />
 
-            <span>
-              {releasePending ? "FALTA" : "ESPERANDO"}
-            </span>
+                    <span>
+                      {releasePending ? "FALTA" : "ESPERANDO"}
+                    </span>
 
-            {releasePending ? (
-              <Countdown
-                targetDate={treeData.release_at}
-                title=""
-              />
-            ) : (
-              <span className="public-tree-envelope-seal-status">
-                APERTURA
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+                    {releasePending ? (
+                      <Countdown
+                        targetDate={treeData.release_at}
+                        title=""
+                      />
+                    ) : (
+                      <span className="public-tree-envelope-seal-status">
+                        APERTURA
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
 
-      <div className="public-tree-envelope-bottom">
-        <span className="public-tree-envelope-bottom-icon">
-          <LockKeyhole size={16} />
-        </span>
+              <div className="public-tree-envelope-bottom">
+                <span className="public-tree-envelope-bottom-icon">
+                  <LockKeyhole size={16} />
+                </span>
 
-        <p>
-          {releasePending
-            ? "El sobre permanecerá cerrado hasta la fecha especial."
-            : "La fecha ha llegado. Estamos esperando que el propietario abra los regalos."}
-        </p>
-      </div>
-    </div>
-  </section>
-)}
+                <p>
+                  {releasePending
+                    ? "El sobre permanecerá cerrado hasta la fecha especial."
+                    : "La fecha ha llegado. Estamos esperando que el propietario abra los regalos."}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="public-tree-gifts">
           <div className="public-tree-gifts-icon">
@@ -353,9 +354,9 @@ function PublicTreePage() {
 
           {giftsEnabled ? (
             <Link
-              to={`/arbol/${treeData.slug}/regalo`}
-              className="public-tree-gift-button"
-            >
+  to={`/arbol/${encodeURIComponent(treeData.slug)}/regalo`}
+  className="public-tree-gift-button"
+>
               <Gift size={19} />
               Enviar un regalo
             </Link>
