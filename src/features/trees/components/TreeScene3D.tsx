@@ -1,5 +1,5 @@
 
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import {
   OrbitControls,
   ContactShadows,
@@ -64,17 +64,11 @@ const ORNAMENT_COLORS = [
   "#24543A",
 ];
 
-function isValidHex(
-  value: string | null | undefined,
-): boolean {
-  return Boolean(
-    value && /^#[0-9A-Fa-f]{6}$/.test(value),
-  );
-}
+const CAMERA_HORIZONTAL = new THREE.Vector2(5.5, 8).normalize();
 
-// =====================================================
-// GENERADOR ALEATORIO DETERMINISTA
-// =====================================================
+function isValidHex(value: string | null | undefined): boolean {
+  return Boolean(value && /^#[0-9A-Fa-f]{6}$/.test(value));
+}
 
 function createRandom(seedValue: number) {
   let seed = seedValue;
@@ -89,11 +83,7 @@ function createRandom(seedValue: number) {
 // FOLLAJE INSTANCIADO
 // =====================================================
 
-function PineFoliage({
-  branches,
-}: {
-  branches: PineBranchData[];
-}) {
+function PineFoliage({ branches }: { branches: PineBranchData[] }) {
   const foliageRef = useRef<THREE.InstancedMesh>(null);
 
   const geometry = useMemo(
@@ -145,11 +135,7 @@ function PineFoliage({
             -Math.sin(angle) * 0.85,
           ).normalize();
 
-          needleObject.quaternion.setFromUnitVectors(
-            up,
-            direction,
-          );
-
+          needleObject.quaternion.setFromUnitVectors(up, direction);
           needleObject.rotateY(random() * Math.PI * 2);
 
           const scale = 0.75 + random() * 0.75;
@@ -184,7 +170,6 @@ function PineFoliage({
 
   useEffect(() => {
     const mesh = foliageRef.current;
-
     if (!mesh) return;
 
     needles.forEach((needle, index) => {
@@ -216,11 +201,7 @@ function PineFoliage({
 // RAMAS DE MADERA INSTANCIADAS
 // =====================================================
 
-function PineBranches({
-  branches,
-}: {
-  branches: PineBranchData[];
-}) {
+function PineBranches({ branches }: { branches: PineBranchData[] }) {
   const branchesRef = useRef<THREE.InstancedMesh>(null);
 
   const geometry = useMemo(
@@ -263,7 +244,6 @@ function PineBranches({
 
   useEffect(() => {
     const mesh = branchesRef.current;
-
     if (!mesh) return;
 
     matrices.forEach((matrix, index) => {
@@ -332,7 +312,6 @@ function TreeLights() {
 
   useEffect(() => {
     const mesh = lightsRef.current;
-
     if (!mesh) return;
 
     const dummy = new THREE.Object3D();
@@ -409,7 +388,6 @@ function TreeOrnaments() {
 
   useEffect(() => {
     const mesh = ornamentsRef.current;
-
     if (!mesh) return;
 
     const dummy = new THREE.Object3D();
@@ -482,10 +460,7 @@ function ChristmasTree3D() {
             random() * 0.12 - 0.06,
           ],
           length,
-          thickness: Math.max(
-            0.014,
-            0.04 - layerIndex * 0.003,
-          ),
+          thickness: Math.max(0.014, 0.04 - layerIndex * 0.003),
         });
       }
     });
@@ -495,20 +470,11 @@ function ChristmasTree3D() {
 
   return (
     <group>
-      {/* Tronco */}
-      <mesh
-        position={[0, 1.05, 0]}
-        castShadow
-        receiveShadow
-      >
+      <mesh position={[0, 1.05, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.15, 0.23, 2.1, 9]} />
-        <meshStandardMaterial
-          color="#60432B"
-          roughness={1}
-        />
+        <meshStandardMaterial color="#60432B" roughness={1} />
       </mesh>
 
-      {/* Corteza */}
       {[0, 1, 2, 3, 4].map((index) => {
         const angle = (index / 5) * Math.PI * 2;
 
@@ -531,7 +497,6 @@ function ChristmasTree3D() {
         );
       })}
 
-      {/* Raíces */}
       {Array.from({ length: 6 }, (_, index) => {
         const angle = (index / 6) * Math.PI * 2;
 
@@ -546,10 +511,7 @@ function ChristmasTree3D() {
             rotation={[0, -angle, -0.35]}
           >
             <cylinderGeometry args={[0.035, 0.085, 0.48, 6]} />
-            <meshStandardMaterial
-              color="#60432B"
-              roughness={1}
-            />
+            <meshStandardMaterial color="#60432B" roughness={1} />
           </mesh>
         );
       })}
@@ -557,7 +519,6 @@ function ChristmasTree3D() {
       <PineBranches branches={branches} />
       <PineFoliage branches={branches} />
 
-      {/* Estrella */}
       <group position={[0, 4.35, 0]}>
         <mesh>
           <octahedronGeometry args={[0.23, 0]} />
@@ -570,17 +531,71 @@ function ChristmasTree3D() {
           />
         </mesh>
 
-        <pointLight
-          color="#FFD77D"
-          intensity={0.8}
-          distance={1.5}
-        />
+        <pointLight color="#FFD77D" intensity={0.8} distance={1.5} />
       </group>
 
       <TreeLights />
       <TreeOrnaments />
     </group>
   );
+}
+
+// =====================================================
+// POSICIONAMIENTO DE DECORACIONES
+// =====================================================
+
+function getDecorationPosition(
+  decoration: TreeDecoration,
+): [number, number, number] {
+  const normalizedX = THREE.MathUtils.clamp(
+    (decoration.position.x - 50) / 50,
+    -1,
+    1,
+  );
+
+  const normalizedY = THREE.MathUtils.clamp(
+    decoration.position.y / 100,
+    0,
+    1,
+  );
+
+  // Altura dentro del árbol.
+  const y = 0.65 + (1 - normalizedY) * 3.1;
+
+  // Radio aproximado del follaje a esa altura.
+  const heightProgress = THREE.MathUtils.clamp(
+    (y - 0.65) / 3.7,
+    0,
+    1,
+  );
+
+  const radius = THREE.MathUtils.lerp(
+    1.72,
+    0.37,
+    heightProgress,
+  );
+
+  // Eje horizontal perpendicular a la cámara.
+  const tangentX = CAMERA_HORIZONTAL.y;
+  const tangentZ = -CAMERA_HORIZONTAL.x;
+
+  // Separación horizontal limitada al radio del árbol.
+  const horizontal = normalizedX * radius * 0.72;
+
+  // Profundidad de la superficie visible del árbol.
+  const depth = Math.sqrt(
+    Math.max(0.04, radius * radius - horizontal * horizontal),
+  ) + 0.18;
+
+  const x =
+    tangentX * horizontal +
+    CAMERA_HORIZONTAL.x * depth;
+
+  const z =
+    tangentZ * horizontal +
+    CAMERA_HORIZONTAL.y * depth;
+
+  return [x, y, z];
 }
 
 // =====================================================
@@ -601,8 +616,6 @@ function CustomDecorationModel({
     Math.max(8, decoration.size ?? 28),
   );
 
-  // Mantiene una escala proporcional al tamaño
-  // seleccionado en el editor.
   const scale = size / 28;
 
   const material = useMemo(
@@ -626,24 +639,27 @@ function CustomDecorationModel({
     [],
   );
 
-  // Forma de estrella de cinco puntas.
+  const whiteMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#FFFFFF",
+        roughness: 0.35,
+      }),
+    [],
+  );
+
   const starGeometry = useMemo(() => {
     const shape = new THREE.Shape();
 
     for (let i = 0; i < 10; i++) {
-      const angle =
-        (i / 10) * Math.PI * 2 - Math.PI / 2;
-
+      const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
       const radius = i % 2 === 0 ? 0.19 : 0.085;
 
       const x = Math.cos(angle) * radius;
       const y = Math.sin(angle) * radius;
 
-      if (i === 0) {
-        shape.moveTo(x, y);
-      } else {
-        shape.lineTo(x, y);
-      }
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
     }
 
     shape.closePath();
@@ -658,7 +674,6 @@ function CustomDecorationModel({
     });
   }, []);
 
-  // Geometría de campana.
   const bellGeometry = useMemo(
     () =>
       new THREE.LatheGeometry(
@@ -675,43 +690,14 @@ function CustomDecorationModel({
     [],
   );
 
-  // Geometría de corazón.
   const heartGeometry = useMemo(() => {
     const shape = new THREE.Shape();
 
     shape.moveTo(0, -0.17);
-    shape.bezierCurveTo(
-      -0.08,
-      -0.09,
-      -0.2,
-      0.015,
-      -0.17,
-      0.12,
-    );
-    shape.bezierCurveTo(
-      -0.15,
-      0.22,
-      -0.035,
-      0.23,
-      0,
-      0.14,
-    );
-    shape.bezierCurveTo(
-      0.035,
-      0.23,
-      0.15,
-      0.22,
-      0.17,
-      0.12,
-    );
-    shape.bezierCurveTo(
-      0.2,
-      0.015,
-      0.08,
-      -0.09,
-      0,
-      -0.17,
-    );
+    shape.bezierCurveTo(-0.08, -0.09, -0.2, 0.015, -0.17, 0.12);
+    shape.bezierCurveTo(-0.15, 0.22, -0.035, 0.23, 0, 0.14);
+    shape.bezierCurveTo(0.035, 0.23, 0.15, 0.22, 0.17, 0.12);
+    shape.bezierCurveTo(0.2, 0.015, 0.08, -0.09, 0, -0.17);
 
     return new THREE.ExtrudeGeometry(shape, {
       depth: 0.055,
@@ -723,30 +709,23 @@ function CustomDecorationModel({
     });
   }, []);
 
-  const x = ((decoration.position.x - 50) / 50) * 0.9;
-
-  const y =
-    0.55 + (1 - decoration.position.y / 100) * 3.5;
+  const position = useMemo(
+    () => getDecorationPosition(decoration),
+    [decoration.position.x, decoration.position.y],
+  );
 
   return (
-    <group
-      position={[x, y, 0.72]}
-      scale={scale}
-    >
-      {/* ESTRELLA */}
+    <group position={position} scale={scale}>
       {decoration.type === "star" && (
         <mesh
           geometry={starGeometry}
           material={material}
-          rotation={[0, 0, 0]}
           castShadow
         />
       )}
 
-      {/* COPO DE NIEVE */}
-      {decoration.type === "snowflake" && (
+          {decoration.type === "snowflake" && (
         <group>
-          {/* Seis brazos principales */}
           {Array.from({ length: 6 }, (_, index) => {
             const angle = (index / 6) * Math.PI;
 
@@ -759,7 +738,6 @@ function CustomDecorationModel({
                   <boxGeometry args={[0.035, 0.38, 0.035]} />
                 </mesh>
 
-                {/* Ramificaciones */}
                 {[0.08, 0.14].map((distance) => (
                   <group
                     key={distance}
@@ -770,9 +748,7 @@ function CustomDecorationModel({
                       rotation={[0, 0, Math.PI / 4]}
                       position={[-0.035, 0.025, 0]}
                     >
-                      <boxGeometry
-                        args={[0.025, 0.105, 0.025]}
-                      />
+                      <boxGeometry args={[0.025, 0.105, 0.025]} />
                     </mesh>
 
                     <mesh
@@ -780,9 +756,7 @@ function CustomDecorationModel({
                       rotation={[0, 0, -Math.PI / 4]}
                       position={[0.035, 0.025, 0]}
                     >
-                      <boxGeometry
-                        args={[0.025, 0.105, 0.025]}
-                      />
+                      <boxGeometry args={[0.025, 0.105, 0.025]} />
                     </mesh>
                   </group>
                 ))}
@@ -796,7 +770,6 @@ function CustomDecorationModel({
         </group>
       )}
 
-      {/* CAMPANA */}
       {decoration.type === "bell" && (
         <group>
           <mesh
@@ -806,46 +779,26 @@ function CustomDecorationModel({
             castShadow
           />
 
-          {/* Borde inferior */}
-          <mesh
-            position={[0, -0.105, 0]}
-            material={goldMaterial}
-          >
+          <mesh position={[0, -0.105, 0]} material={goldMaterial}>
             <torusGeometry args={[0.145, 0.018, 6, 20]} />
           </mesh>
 
-          {/* Badajo */}
-          <mesh
-            position={[0, -0.17, 0]}
-            material={goldMaterial}
-          >
+          <mesh position={[0, -0.17, 0]} material={goldMaterial}>
             <sphereGeometry args={[0.035, 8, 8]} />
           </mesh>
 
-          {/* Asa */}
-          <mesh
-            position={[0, 0.19, 0]}
-            material={goldMaterial}
-          >
-            <torusGeometry
-              args={[0.045, 0.012, 6, 12, Math.PI]}
-            />
+          <mesh position={[0, 0.19, 0]} material={goldMaterial}>
+            <torusGeometry args={[0.045, 0.012, 6, 12, Math.PI]} />
           </mesh>
         </group>
       )}
 
-      {/* CARAMELO */}
       {decoration.type === "candy" && (
         <group>
-          {/* Envoltorio central */}
-          <mesh
-            material={material}
-            scale={[1.25, 0.85, 0.65]}
-          >
+          <mesh material={material} scale={[1.25, 0.85, 0.65]}>
             <sphereGeometry args={[0.13, 16, 12]} />
           </mesh>
 
-          {/* Extremo izquierdo */}
           <mesh
             position={[-0.17, 0.015, 0]}
             rotation={[0, 0, Math.PI / 4]}
@@ -854,7 +807,6 @@ function CustomDecorationModel({
             <coneGeometry args={[0.07, 0.15, 5]} />
           </mesh>
 
-          {/* Extremo derecho */}
           <mesh
             position={[0.17, 0.015, 0]}
             rotation={[0, 0, -Math.PI / 4]}
@@ -863,26 +815,18 @@ function CustomDecorationModel({
             <coneGeometry args={[0.07, 0.15, 5]} />
           </mesh>
 
-          {/* Detalles decorativos */}
-          <mesh
-            position={[0, 0, 0.095]}
-            rotation={[0, 0, -0.55]}
-          >
+          <mesh position={[0, 0, 0.095]} rotation={[0, 0, -0.55]}>
             <boxGeometry args={[0.035, 0.2, 0.012]} />
-            <meshStandardMaterial color="#FFFFFF" />
+            <primitive object={whiteMaterial} attach="material" />
           </mesh>
 
-          <mesh
-            position={[0.055, 0, 0.09]}
-            rotation={[0, 0, -0.55]}
-          >
+          <mesh position={[0.055, 0, 0.09]} rotation={[0, 0, -0.55]}>
             <boxGeometry args={[0.025, 0.13, 0.012]} />
-            <meshStandardMaterial color="#FFFFFF" />
+            <primitive object={whiteMaterial} attach="material" />
           </mesh>
         </group>
       )}
 
-      {/* CORAZÓN */}
       {decoration.type === "heart" && (
         <mesh
           geometry={heartGeometry}
@@ -891,34 +835,20 @@ function CustomDecorationModel({
         />
       )}
 
-      {/* ESFERA NAVIDEÑA */}
       {decoration.type === "ornament" && (
         <group>
-          {/* Esfera */}
-          <mesh
-            material={material}
-            castShadow
-          >
+          <mesh material={material} castShadow>
             <sphereGeometry args={[0.15, 20, 16]} />
           </mesh>
 
-          {/* Capuchón */}
-          <mesh
-            position={[0, 0.155, 0]}
-            material={goldMaterial}
-          >
+          <mesh position={[0, 0.155, 0]} material={goldMaterial}>
             <cylinderGeometry args={[0.045, 0.055, 0.045, 8]} />
           </mesh>
 
-          {/* Anilla */}
-          <mesh
-            position={[0, 0.205, 0]}
-            material={goldMaterial}
-          >
+          <mesh position={[0, 0.205, 0]} material={goldMaterial}>
             <torusGeometry args={[0.035, 0.009, 6, 12]} />
           </mesh>
 
-          {/* Reflejo */}
           <mesh
             position={[-0.045, 0.055, 0.12]}
             scale={[0.45, 0.7, 0.12]}
@@ -988,32 +918,18 @@ function GiftModel({ gift, position }: GiftModelProps) {
 
   return (
     <group position={position}>
-      {/* Cuerpo */}
       {isCylinder ? (
-        <mesh
-          position={[0, 0.25, 0]}
-          castShadow
-        >
+        <mesh position={[0, 0.25, 0]} castShadow>
           <cylinderGeometry args={[0.27, 0.27, 0.5, 12]} />
-          <meshStandardMaterial
-            color={color}
-            roughness={0.5}
-          />
+          <meshStandardMaterial color={color} roughness={0.5} />
         </mesh>
       ) : (
-        <mesh
-          position={[0, dimensions[1] / 2, 0]}
-          castShadow
-        >
+        <mesh position={[0, dimensions[1] / 2, 0]} castShadow>
           <boxGeometry args={dimensions} />
-          <meshStandardMaterial
-            color={color}
-            roughness={0.5}
-          />
+          <meshStandardMaterial color={color} roughness={0.5} />
         </mesh>
       )}
 
-      {/* Cinta vertical */}
       <mesh
         position={[
           0,
@@ -1035,7 +951,6 @@ function GiftModel({ gift, position }: GiftModelProps) {
         />
       </mesh>
 
-      {/* Cinta superior */}
       <mesh
         position={[
           0,
@@ -1043,16 +958,10 @@ function GiftModel({ gift, position }: GiftModelProps) {
           0,
         ]}
       >
-        <boxGeometry
-          args={[dimensions[0] + 0.02, 0.075, 0.1]}
-        />
-        <meshStandardMaterial
-          color={ribbonColor}
-          metalness={0.35}
-        />
+        <boxGeometry args={[dimensions[0] + 0.02, 0.075, 0.1]} />
+        <meshStandardMaterial color={ribbonColor} metalness={0.35} />
       </mesh>
 
-      {/* Moño */}
       <group
         position={[
           0,
@@ -1061,16 +970,12 @@ function GiftModel({ gift, position }: GiftModelProps) {
         ]}
       >
         <mesh rotation={[0, 0, -0.45]}>
-          <torusGeometry
-            args={[0.105, 0.03, 6, 12, Math.PI * 1.7]}
-          />
+          <torusGeometry args={[0.105, 0.03, 6, 12, Math.PI * 1.7]} />
           <meshStandardMaterial color={ribbonColor} />
         </mesh>
 
         <mesh rotation={[0, 0, Math.PI + 0.45]}>
-          <torusGeometry
-            args={[0.105, 0.03, 6, 12, Math.PI * 1.7]}
-          />
+          <torusGeometry args={[0.105, 0.03, 6, 12, Math.PI * 1.7]} />
           <meshStandardMaterial color={ribbonColor} />
         </mesh>
 
@@ -1080,15 +985,12 @@ function GiftModel({ gift, position }: GiftModelProps) {
         </mesh>
       </group>
 
-      {/* Asa de bolsa */}
       {shape === "bag" && (
         <mesh
           position={[0, 0.68, 0]}
           rotation={[Math.PI / 2, 0, 0]}
         >
-          <torusGeometry
-            args={[0.13, 0.025, 6, 12, Math.PI]}
-          />
+          <torusGeometry args={[0.13, 0.025, 6, 12, Math.PI]} />
           <meshStandardMaterial color={ribbonColor} />
         </mesh>
       )}
@@ -1099,6 +1001,79 @@ function GiftModel({ gift, position }: GiftModelProps) {
 // =====================================================
 // ESCENA COMPLETA
 // =====================================================
+
+function SceneContents({
+  decorations,
+  gifts,
+  giftPositions,
+}: {
+  decorations: TreeDecoration[];
+  gifts: PublicGift[];
+  giftPositions: [number, number, number][];
+}) {
+  const { invalidate } = useThree();
+
+  // Solicita un nuevo frame cuando cambian las decoraciones.
+  useEffect(() => {
+    invalidate();
+  }, [decorations, invalidate]);
+
+  return (
+    <>
+      <ambientLight intensity={1.1} />
+
+      <directionalLight
+        position={[5, 8, 5]}
+        intensity={1.6}
+        castShadow
+        shadow-mapSize-width={512}
+        shadow-mapSize-height={512}
+      />
+
+      <pointLight
+        position={[-3, 3, -3]}
+        intensity={0.8}
+        color="#E8BD75"
+      />
+
+      <ChristmasTree3D />
+
+      <CustomDecorations decorations={decorations} />
+
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -0.015, 0]}
+        receiveShadow
+      >
+        <circleGeometry args={[4.2, 32]} />
+        <meshStandardMaterial color="#E8E1D2" roughness={1} />
+      </mesh>
+
+      <mesh position={[0, 0.03, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.72, 0.82, 0.12, 24]} />
+        <meshStandardMaterial color="#76543A" roughness={0.9} />
+      </mesh>
+
+      {gifts.map((gift, index) => (
+        <GiftModel
+          key={gift.id}
+          gift={gift}
+          position={giftPositions[index]}
+        />
+      ))}
+
+      <ContactShadows
+        position={[0, 0.015, 0]}
+        opacity={0.32}
+        scale={8}
+        blur={2}
+        far={3}
+        resolution={128}
+        frames={1}
+      />
+    </>
+  );
+}
 
 export default function TreeScene3D({
   name,
@@ -1149,72 +1124,11 @@ export default function TreeScene3D({
       >
         <color attach="background" args={[backgroundColor]} />
 
-        <ambientLight intensity={1.1} />
-
-        <directionalLight
-          position={[5, 8, 5]}
-          intensity={1.6}
-          castShadow
-          shadow-mapSize-width={512}
-          shadow-mapSize-height={512}
+        <SceneContents
+          decorations={decorations}
+          gifts={gifts}
+          giftPositions={giftPositions}
         />
-
-        <pointLight
-          position={[-3, 3, -3]}
-          intensity={0.8}
-          color="#E8BD75"
-        />
-
-        <group>
-          <ChristmasTree3D />
-
-          <CustomDecorations decorations={decorations} />
-
-          {/* Suelo */}
-          <mesh
-            rotation={[-Math.PI / 2, 0, 0]}
-            position={[0, -0.015, 0]}
-            receiveShadow
-          >
-            <circleGeometry args={[4.2, 32]} />
-            <meshStandardMaterial
-              color="#E8E1D2"
-              roughness={1}
-            />
-          </mesh>
-
-          {/* Base */}
-          <mesh
-            position={[0, 0.03, 0]}
-            castShadow
-            receiveShadow
-          >
-            <cylinderGeometry args={[0.72, 0.82, 0.12, 24]} />
-            <meshStandardMaterial
-              color="#76543A"
-              roughness={0.9}
-            />
-          </mesh>
-
-          {/* Regalos */}
-          {gifts.map((gift, index) => (
-            <GiftModel
-              key={gift.id}
-              gift={gift}
-              position={giftPositions[index]}
-            />
-          ))}
-
-          <ContactShadows
-            position={[0, 0.015, 0]}
-            opacity={0.32}
-            scale={8}
-            blur={2}
-            far={3}
-            resolution={128}
-            frames={1}
-          />
-        </group>
 
         <OrbitControls
           makeDefault
