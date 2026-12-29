@@ -9,10 +9,13 @@ import {
   LockKeyhole,
   Send,
   TreePine,
+  Check,
 } from "lucide-react";
 
 import Loader from "../../../components/ui/Loader";
 import { useTree } from "../../trees/hooks/useTree";
+import { getGiftDesigns } from "../../trees/services/tree.service";
+import type { GiftDesign } from "../../../types/tree.types";
 import { supabase } from "../../../lib/supabase";
 
 function SendGiftPage() {
@@ -26,6 +29,10 @@ function SendGiftPage() {
     fetchTree,
   } = useTree();
 
+  const [designs, setDesigns] = useState<GiftDesign[]>([]);
+  const [loadingDesigns, setLoadingDesigns] = useState(true);
+  const [selectedDesignId, setSelectedDesignId] = useState("");
+
   const [senderName, setSenderName] = useState("");
   const [message, setMessage] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
@@ -33,6 +40,10 @@ function SendGiftPage() {
   const [sending, setSending] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  // =====================================================
+  // CARGAR ÁRBOL
+  // =====================================================
 
   useEffect(() => {
     if (!slug) {
@@ -43,6 +54,52 @@ function SendGiftPage() {
       // El error se muestra desde el estado del hook.
     });
   }, [slug, fetchTree]);
+
+  // =====================================================
+  // CARGAR DISEÑOS
+  // =====================================================
+
+  useEffect(() => {
+    let active = true;
+
+    const loadDesigns = async () => {
+      setLoadingDesigns(true);
+
+      try {
+        const availableDesigns = await getGiftDesigns();
+
+        if (!active) return;
+
+        setDesigns(availableDesigns);
+
+        if (availableDesigns.length > 0) {
+          setSelectedDesignId(availableDesigns[0].id);
+        }
+      } catch (err) {
+        if (!active) return;
+
+        setSubmitError(
+          err instanceof Error
+            ? err.message
+            : "No fue posible cargar los diseños de regalos."
+        );
+      } finally {
+        if (active) {
+          setLoadingDesigns(false);
+        }
+      }
+    };
+
+    void loadDesigns();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // =====================================================
+  // CONFIGURAR IDENTIDAD
+  // =====================================================
 
   useEffect(() => {
     if (!tree) {
@@ -57,6 +114,10 @@ function SendGiftPage() {
     }
   }, [tree]);
 
+  // =====================================================
+  // ENVIAR REGALO
+  // =====================================================
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitError(null);
@@ -68,6 +129,11 @@ function SendGiftPage() {
 
     const normalizedMessage = message.trim();
     const normalizedName = senderName.trim();
+
+    if (!selectedDesignId) {
+      setSubmitError("Selecciona un diseño para tu regalo.");
+      return;
+    }
 
     if (!normalizedMessage || normalizedMessage.length > 1000) {
       setSubmitError(
@@ -100,6 +166,7 @@ function SendGiftPage() {
           body: {
             slug,
             giftType: "virtual",
+            giftDesignId: selectedDesignId,
             isAnonymous,
             senderName: isAnonymous ? "" : normalizedName,
             message: normalizedMessage,
@@ -130,6 +197,10 @@ function SendGiftPage() {
       setSending(false);
     }
   };
+
+  // =====================================================
+  // ESTADOS DE CARGA Y ERROR
+  // =====================================================
 
   if (loading) {
     return (
@@ -162,6 +233,10 @@ function SendGiftPage() {
   }
 
   const { tree: treeData, settings } = tree;
+
+  // =====================================================
+  // CONFIRMACIÓN
+  // =====================================================
 
   if (success) {
     return (
@@ -201,6 +276,10 @@ function SendGiftPage() {
     );
   }
 
+  // =====================================================
+  // REGALOS DESHABILITADOS
+  // =====================================================
+
   if (!settings.allow_virtual_gifts) {
     return (
       <main className="send-gift-page">
@@ -226,6 +305,10 @@ function SendGiftPage() {
 
   const canSendAnonymously = settings.allow_anonymous;
   const canSendWithName = settings.allow_named_gifts;
+
+  // =====================================================
+  // FORMULARIO
+  // =====================================================
 
   return (
     <main className="send-gift-page">
@@ -265,10 +348,85 @@ function SendGiftPage() {
         <section className="send-gift-card">
           <div className="send-gift-card-heading">
             <div>
-              <h2>Tu mensaje navideño</h2>
+              <h2>Elige tu regalo</h2>
               <p>
-                Las palabras también son un regalo.
+                Selecciona el diseño que acompañará tu mensaje.
               </p>
+            </div>
+
+            <Gift size={23} />
+          </div>
+
+          {loadingDesigns ? (
+            <div className="send-gift-state">
+              <Loader />
+              <p>Cargando diseños...</p>
+            </div>
+          ) : designs.length === 0 ? (
+            <div className="send-gift-error" role="alert">
+              No hay diseños de regalos disponibles en este momento.
+            </div>
+          ) : (
+            <div className="send-gift-designs">
+              {designs.map((design) => {
+                const selected = selectedDesignId === design.id;
+
+                return (
+                  <button
+                    key={design.id}
+                    type="button"
+                    className={`send-gift-design ${
+                      selected ? "is-selected" : ""
+                    }`}
+                    onClick={() => setSelectedDesignId(design.id)}
+                    disabled={sending}
+                    aria-pressed={selected}
+                  >
+                    <span
+                      className={`send-gift-design-preview send-gift-design-preview--${
+                        design.shape || "square"
+                      }`}
+                      style={{
+                        backgroundColor: design.color || "#24543A",
+                        ["--gift-ribbon-color" as string]:
+                          design.ribbon || "#C6A45B",
+                      }}
+                    >
+                      {design.image_url ? (
+                        <img
+                          src={design.image_url}
+                          alt={design.name}
+                        />
+                      ) : (
+                        <span className="send-gift-design-ribbon" />
+                      )}
+                    </span>
+
+                    <span className="send-gift-design-name">
+                      {design.name}
+                    </span>
+
+                    {design.description && (
+                      <span className="send-gift-design-description">
+                        {design.description}
+                      </span>
+                    )}
+
+                    {selected && (
+                      <span className="send-gift-design-check">
+                        <Check size={15} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="send-gift-card-heading">
+            <div>
+              <h2>Tu mensaje navideño</h2>
+              <p>Las palabras también son un regalo.</p>
             </div>
 
             <Heart size={23} />
@@ -290,7 +448,9 @@ function SendGiftPage() {
                     />
                     <span>
                       <strong>Con mi nombre</strong>
-                      <small>El destinatario sabrá quién envió el regalo.</small>
+                      <small>
+                        El destinatario sabrá quién envió el regalo.
+                      </small>
                     </span>
                   </label>
                 )}
@@ -306,7 +466,9 @@ function SendGiftPage() {
                     />
                     <span>
                       <strong>De forma anónima</strong>
-                      <small>Tu nombre no aparecerá en el regalo.</small>
+                      <small>
+                        Tu nombre no aparecerá en el regalo.
+                      </small>
                     </span>
                   </label>
                 )}
@@ -366,7 +528,12 @@ function SendGiftPage() {
             <button
               type="submit"
               className="send-gift-primary-button"
-              disabled={sending}
+              disabled={
+                sending ||
+                loadingDesigns ||
+                designs.length === 0 ||
+                !selectedDesignId
+              }
             >
               {sending ? (
                 <>
