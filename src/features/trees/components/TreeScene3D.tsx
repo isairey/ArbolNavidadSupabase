@@ -545,41 +545,61 @@ function ChristmasTree3D() {
 // =====================================================
 
 
+
 function getDecorationPosition(
   index: number,
   total: number
 ): [number, number, number] {
   const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-  // Distribución vertical uniforme.
+  // Distribución vertical dentro de las zonas con follaje.
   const progress =
     total <= 1 ? 0.5 : index / (total - 1);
 
-  const y = 0.85 + progress * 2.65;
+  const y = 0.85 + progress * 2.85;
 
-  // Radio del árbol en la altura correspondiente.
-  const heightProgress = THREE.MathUtils.clamp(
-    (y - 0.65) / 3.7,
-    0,
-    1
-  );
+  // Radio aproximado del follaje según las capas reales del árbol.
+  const layers = [
+    { y: 0.65, radius: 1.72 },
+    { y: 1.2, radius: 1.58 },
+    { y: 1.75, radius: 1.35 },
+    { y: 2.3, radius: 1.1 },
+    { y: 2.85, radius: 0.84 },
+    { y: 3.35, radius: 0.59 },
+    { y: 3.75, radius: 0.37 },
+  ];
 
-  const radius = THREE.MathUtils.lerp(
-    1.72,
-    0.37,
-    heightProgress
-  );
+  let radius = layers[layers.length - 1].radius;
 
-  // Cada decoración ocupa un ángulo diferente alrededor del árbol.
+  for (let i = 0; i < layers.length - 1; i++) {
+    const lower = layers[i];
+    const upper = layers[i + 1];
+
+    if (y >= lower.y && y <= upper.y) {
+      const t = (y - lower.y) / (upper.y - lower.y);
+
+      radius = THREE.MathUtils.lerp(
+        lower.radius,
+        upper.radius,
+        t
+      );
+
+      break;
+    }
+  }
+
   const angle = index * GOLDEN_ANGLE;
 
-  const surfaceRadius = radius + 0.13;
+  // Acercar el adorno al follaje, evitando que quede suspendido.
+  const surfaceRadius = radius * 0.88;
 
-  const x = Math.cos(angle) * surfaceRadius;
-  const z = Math.sin(angle) * surfaceRadius;
-
-  return [x, y, z];
+  return [
+    Math.cos(angle) * surfaceRadius,
+    y,
+    Math.sin(angle) * surfaceRadius,
+  ];
 }
+
 
 
 // =====================================================
