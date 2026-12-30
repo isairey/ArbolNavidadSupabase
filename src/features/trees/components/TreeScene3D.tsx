@@ -591,7 +591,7 @@ function getDecorationPosition(
   const angle = index * GOLDEN_ANGLE;
 
   // Acercar el adorno al follaje, evitando que quede suspendido.
-  const surfaceRadius = radius * 0.88;
+  const surfaceRadius = radius * 0.72;
 
   return [
     Math.cos(angle) * surfaceRadius,
