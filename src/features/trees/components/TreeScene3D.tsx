@@ -64,7 +64,7 @@ const ORNAMENT_COLORS = [
   "#24543A",
 ];
 
-const CAMERA_HORIZONTAL = new THREE.Vector2(5.5, 8).normalize();
+
 
 function isValidHex(value: string | null | undefined): boolean {
   return Boolean(value && /^#[0-9A-Fa-f]{6}$/.test(value));
@@ -544,71 +544,61 @@ function ChristmasTree3D() {
 // POSICIONAMIENTO DE DECORACIONES
 // =====================================================
 
+
 function getDecorationPosition(
-  decoration: TreeDecoration,
+  index: number,
+  total: number
 ): [number, number, number] {
-  const normalizedX = THREE.MathUtils.clamp(
-    (decoration.position.x - 50) / 50,
-    -1,
-    1,
-  );
+  const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-  const normalizedY = THREE.MathUtils.clamp(
-    decoration.position.y / 100,
-    0,
-    1,
-  );
+  // Distribución vertical uniforme.
+  const progress =
+    total <= 1 ? 0.5 : index / (total - 1);
 
-  // Altura dentro del árbol.
-  const y = 0.65 + (1 - normalizedY) * 3.1;
+  const y = 0.85 + progress * 2.65;
 
-  // Radio aproximado del follaje a esa altura.
+  // Radio del árbol en la altura correspondiente.
   const heightProgress = THREE.MathUtils.clamp(
     (y - 0.65) / 3.7,
     0,
-    1,
+    1
   );
 
   const radius = THREE.MathUtils.lerp(
     1.72,
     0.37,
-    heightProgress,
+    heightProgress
   );
 
-  // Eje horizontal perpendicular a la cámara.
-  const tangentX = CAMERA_HORIZONTAL.y;
-  const tangentZ = -CAMERA_HORIZONTAL.x;
+  // Cada decoración ocupa un ángulo diferente alrededor del árbol.
+  const angle = index * GOLDEN_ANGLE;
 
-  // Separación horizontal limitada al radio del árbol.
-  const horizontal = normalizedX * radius * 0.72;
+  const surfaceRadius = radius + 0.13;
 
-  // Profundidad de la superficie visible del árbol.
-  const depth = Math.sqrt(
-    Math.max(0.04, radius * radius - horizontal * horizontal),
-  ) + 0.18;
-
-  const x =
-    tangentX * horizontal +
-    CAMERA_HORIZONTAL.x * depth;
-
-  const z =
-    tangentZ * horizontal +
-    CAMERA_HORIZONTAL.y * depth;
+  const x = Math.cos(angle) * surfaceRadius;
+  const z = Math.sin(angle) * surfaceRadius;
 
   return [x, y, z];
 }
+
 
 // =====================================================
 // DECORACIONES PERSONALIZADAS 3D
 // =====================================================
 
+
 interface CustomDecorationModelProps {
   decoration: TreeDecoration;
+  position: [number, number, number];
 }
+
+
 
 function CustomDecorationModel({
   decoration,
+  position,
 }: CustomDecorationModelProps) {
+
   const color = decoration.color || "#C6A45B";
 
   const size = Math.min(
@@ -709,11 +699,7 @@ function CustomDecorationModel({
     });
   }, []);
 
-  const position = useMemo(
-    () => getDecorationPosition(decoration),
-    [decoration.position.x, decoration.position.y],
-  );
-
+  
   return (
     <group position={position} scale={scale}>
       {decoration.type === "star" && (
@@ -866,6 +852,7 @@ function CustomDecorationModel({
   );
 }
 
+
 function CustomDecorations({
   decorations,
 }: {
@@ -873,10 +860,14 @@ function CustomDecorations({
 }) {
   return (
     <group>
-      {decorations.map((decoration) => (
+      {decorations.map((decoration, index) => (
         <CustomDecorationModel
           key={decoration.id}
           decoration={decoration}
+          position={getDecorationPosition(
+            index,
+            decorations.length
+          )}
         />
       ))}
     </group>

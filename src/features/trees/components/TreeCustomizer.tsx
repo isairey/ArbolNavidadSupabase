@@ -1,5 +1,5 @@
 
-import {  useState } from "react";
+import { useState } from "react";
 import { Palette, RotateCcw } from "lucide-react";
 
 import TreePreview from "./TreePreview";
@@ -17,6 +17,7 @@ interface TreeCustomizerProps {
 }
 
 const MAX_DECORATIONS = 30;
+const GOLDEN_ANGLE = 137.508;
 
 const backgroundOptions = [
   { name: "Marfil", color: "#F8F6EF" },
@@ -68,8 +69,6 @@ function TreeCustomizer({
   const [selectedColor, setSelectedColor] =
     useState(decorationColors[0]);
 
- 
-
   function notifyChange(
     nextName: string,
     nextDecorations: TreeDecoration[],
@@ -97,21 +96,27 @@ function TreeCustomizer({
       return;
     }
 
+    const index = decorations.length;
+
+    // Posición determinista: evita repetir posiciones aleatorias.
+    const angle = (index * GOLDEN_ANGLE) % 360;
+
+    const verticalPosition = 8 + (index / 29) * 84;
+
     const decoration: TreeDecoration = {
       id: crypto.randomUUID(),
       type: selectedType,
       color: selectedColor,
       size: 28,
       position: {
-        x: 25 + Math.random() * 50,
-        y: 25 + Math.random() * 45,
+        x: (angle / 360) * 100,
+        y: verticalPosition,
       },
     };
 
     const nextDecorations = [...decorations, decoration];
 
     setDecorations(nextDecorations);
-
     notifyChange(name, nextDecorations, backgroundColor);
   }
 
@@ -121,13 +126,11 @@ function TreeCustomizer({
     );
 
     setDecorations(nextDecorations);
-
     notifyChange(name, nextDecorations, backgroundColor);
   }
 
   function resetDecorations() {
     setDecorations([]);
-
     notifyChange(name, [], backgroundColor);
   }
 
